@@ -144,6 +144,7 @@ export function PaymentsPage() {
 
   const handlePay = () => {
     if (!payRow || payAmtNum <= 0) return;
+    if (payAmtNum > payRow.balance) return;
 
     const created = payVendor({
       vendorId: payRow.vendorId,
@@ -175,15 +176,21 @@ export function PaymentsPage() {
 
   const printReceiptFor = (payment: Payment, row?: VendorRow | null) => {
     const vendor = vendors.find((v) => v.id === payment.vendorId) ?? null;
-    // Recompute owed/previously-paid context for an accurate reprint
-    const owed = jobWorks
-      .filter((j) => j.vendorId === payment.vendorId)
-      .reduce((s, j) => s + jobOwedAmount(j), 0);
+    const hasSnapshot = Number.isFinite(payment.receiptOwed)
+      && Number.isFinite(payment.receiptPreviouslyPaid)
+      && Number.isFinite(payment.receiptBalance);
+    const owed = hasSnapshot
+      ? payment.receiptOwed!
+      : jobWorks
+        .filter((j) => j.vendorId === payment.vendorId && (!payment.period || monthKey(j.issueDate) === payment.period))
+        .reduce((s, j) => s + jobOwedAmount(j), 0);
     const paidIncluding = payments
-      .filter((p) => p.vendorId === payment.vendorId && p.date <= payment.date)
+      .filter((p) => p.vendorId === payment.vendorId && p.date <= payment.date && (!payment.period || p.period === payment.period))
       .reduce((s, p) => s + p.paid, 0);
-    const previouslyPaid = Math.max(0, paidIncluding - payment.paid);
-    const balance = row ? Math.max(0, row.balance - payment.paid) : Math.max(0, owed - paidIncluding);
+    const previouslyPaid = hasSnapshot ? payment.receiptPreviouslyPaid! : Math.max(0, paidIncluding - payment.paid);
+    const balance = hasSnapshot
+      ? payment.receiptBalance!
+      : row ? Math.max(0, row.balance - payment.paid) : Math.max(0, owed - paidIncluding);
 
     printPaymentReceipt({
       receiptNumber: payment.receiptNumber ?? '—',

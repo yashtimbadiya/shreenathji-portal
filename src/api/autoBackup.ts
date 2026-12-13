@@ -187,7 +187,7 @@ interface WorkbookResult {
 export async function buildWorkbook(): Promise<WorkbookResult> {
   const [
     jobWorks, vendors, categories, products,
-    dispatches, receipts, payments, references, sharedVariants,
+    dispatches, receipts, payments, references, sharedVariants, challans, stockTransactions,
   ] = await Promise.all([
     portalDb.jobWorks.toArray(),
     portalDb.vendors.toArray(),
@@ -198,6 +198,8 @@ export async function buildWorkbook(): Promise<WorkbookResult> {
     portalDb.payments.toArray(),
     portalDb.references.toArray(),
     portalDb.sharedVariants.toArray(),
+    portalDb.challans.toArray(),
+    portalDb.stockTransactions.toArray(),
   ]);
 
   const wb = XLSX.utils.book_new();
@@ -279,11 +281,14 @@ export async function buildWorkbook(): Promise<WorkbookResult> {
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(svRows.length ? svRows : [{}]), 'SharedVariants');
 
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(challans.length ? challans : [{}]), 'ProductionChallans');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stockTransactions.length ? stockTransactions : [{}]), 'StockTransactions');
+
   // Info / meta sheet
   const totalRecords =
     jobWorks.length + vendors.length + categories.length + products.length +
     references.length + dispatches.length + receipts.length + payments.length +
-    sharedVariants.length;
+    sharedVariants.length + challans.length + stockTransactions.length;
 
   const metaSheet = XLSX.utils.aoa_to_sheet([
     ['Shreenathji Enterprise — Auto Backup'],
@@ -300,6 +305,8 @@ export async function buildWorkbook(): Promise<WorkbookResult> {
     ['Receipts',       receipts.length],
     ['Payments',       payments.length],
     ['SharedVariants', sharedVariants.length],
+    ['Production Challans', challans.length],
+    ['Stock Transactions', stockTransactions.length],
     [''],
     ['Total Records',  totalRecords],
   ]);

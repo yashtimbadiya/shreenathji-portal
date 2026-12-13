@@ -10,6 +10,7 @@ import type {
   ReceiptRecord,
   ReferenceRecord,
   SharedVariant,
+  StockTransaction,
   Vendor,
 } from '../types';
 
@@ -25,6 +26,7 @@ export class PortalLocalDb extends Dexie {
   references!: Table<ReferenceRecord, string>;
   sharedVariants!: Table<SharedVariant, string>;
   challans!: Table<Challan, string>;
+  stockTransactions!: Table<StockTransaction, string>;
 
   constructor() {
     super('shreenathji-portal-local-db');
@@ -73,6 +75,20 @@ export class PortalLocalDb extends Dexie {
       references: 'id, referenceNumber',
       sharedVariants: 'id, name',
       challans: 'id, challanNumber, productId, vendorId',
+    });
+    this.version(6).stores({
+      vendors: 'id',
+      categories: 'id',
+      products: 'id',
+      jobWorks: 'id',
+      receipts: 'id',
+      dispatches: 'id',
+      payments: 'id',
+      activityLogs: 'id',
+      references: 'id, referenceNumber',
+      sharedVariants: 'id, name',
+      challans: 'id, challanNumber, productId, vendorId',
+      stockTransactions: 'id, date, productId, variantId',
     });
   }
 }
@@ -197,6 +213,14 @@ export async function deleteReferenceRecord(id: string): Promise<void> {
 
 export async function fetchSharedVariants(): Promise<SharedVariant[]> {
   return portalDb.sharedVariants.toArray();
+}
+
+export async function fetchStockTransactions(): Promise<StockTransaction[]> {
+  return portalDb.stockTransactions.toArray();
+}
+
+export async function saveStockTransaction(transaction: StockTransaction): Promise<void> {
+  await portalDb.stockTransactions.put(transaction);
 }
 
 export async function saveSharedVariant(sv: SharedVariant): Promise<void> {

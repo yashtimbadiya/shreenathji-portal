@@ -276,6 +276,10 @@ export interface Payment {
   reference?: string;
   /** Settlement period this payment covers, e.g. "2026-09" (YYYY-MM) */
   period?: string;
+  /** Immutable figures captured when a vendor-payment receipt is issued. */
+  receiptOwed?: number;
+  receiptPreviouslyPaid?: number;
+  receiptBalance?: number;
 }
 
 export interface ActivityLog {

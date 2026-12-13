@@ -18,12 +18,12 @@
 
 import { portalDb } from './supabaseClient';
 import type {
-  ActivityLog, Category, DispatchRecord, JobWork, Payment,
-  Product, ReceiptRecord, ReferenceRecord, SharedVariant, Vendor,
+  ActivityLog, Category, Challan, DispatchRecord, JobWork, Payment,
+  Product, ReceiptRecord, ReferenceRecord, SharedVariant, StockTransaction, Vendor,
 } from '../types';
 
 // Bump when the snapshot shape changes in a breaking way.
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 export const SNAPSHOT_APP = 'shreenathji-portal';
 export const SNAPSHOT_EXT = 'snjbackup';
 
@@ -45,6 +45,8 @@ export interface FullSnapshot {
     activityLogs: ActivityLog[];
     references: ReferenceRecord[];
     sharedVariants: SharedVariant[];
+    challans?: Challan[];
+    stockTransactions?: StockTransaction[];
   };
   /** Raw persisted store blob (settings, users, counters, availableJobNumbers…). */
   persisted: unknown;
@@ -55,7 +57,7 @@ export interface FullSnapshot {
 export async function buildSnapshot(): Promise<FullSnapshot> {
   const [
     vendors, categories, products, jobWorks,
-    dispatches, receipts, payments, activityLogs, references, sharedVariants,
+    dispatches, receipts, payments, activityLogs, references, sharedVariants, challans, stockTransactions,
   ] = await Promise.all([
     portalDb.vendors.toArray(),
     portalDb.categories.toArray(),
@@ -67,6 +69,8 @@ export async function buildSnapshot(): Promise<FullSnapshot> {
     portalDb.activityLogs.toArray(),
     portalDb.references.toArray(),
     portalDb.sharedVariants.toArray(),
+    portalDb.challans.toArray(),
+    portalDb.stockTransactions.toArray(),
   ]);
 
   let persisted: unknown = null;
@@ -81,7 +85,7 @@ export async function buildSnapshot(): Promise<FullSnapshot> {
     exportedAt: new Date().toISOString(),
     tables: {
       vendors, categories, products, jobWorks,
-      dispatches, receipts, payments, activityLogs, references, sharedVariants,
+      dispatches, receipts, payments, activityLogs, references, sharedVariants, challans, stockTransactions,
     },
     persisted,
   };
@@ -156,6 +160,7 @@ export async function restoreSnapshot(file: File): Promise<RestoreResult> {
         portalDb.vendors, portalDb.categories, portalDb.products, portalDb.jobWorks,
         portalDb.dispatches, portalDb.receipts, portalDb.payments,
         portalDb.activityLogs, portalDb.references, portalDb.sharedVariants,
+        portalDb.challans, portalDb.stockTransactions,
       ],
       async () => {
         await Promise.all([
@@ -169,6 +174,8 @@ export async function restoreSnapshot(file: File): Promise<RestoreResult> {
           portalDb.activityLogs.clear(),
           portalDb.references.clear(),
           portalDb.sharedVariants.clear(),
+          portalDb.challans.clear(),
+          portalDb.stockTransactions.clear(),
         ]);
         await Promise.all([
           t.vendors?.length        ? portalDb.vendors.bulkPut(t.vendors)             : undefined,
@@ -181,6 +188,8 @@ export async function restoreSnapshot(file: File): Promise<RestoreResult> {
           t.activityLogs?.length    ? portalDb.activityLogs.bulkPut(t.activityLogs)   : undefined,
           t.references?.length      ? portalDb.references.bulkPut(t.references)       : undefined,
           t.sharedVariants?.length  ? portalDb.sharedVariants.bulkPut(t.sharedVariants) : undefined,
+          t.challans?.length        ? portalDb.challans.bulkPut(t.challans)           : undefined,
+          t.stockTransactions?.length ? portalDb.stockTransactions.bulkPut(t.stockTransactions) : undefined,
         ]);
       },
     );
@@ -198,11 +207,13 @@ export async function restoreSnapshot(file: File): Promise<RestoreResult> {
       'Subproducts':     t.products?.length ?? 0,
       'Job Works':       t.jobWorks?.length ?? 0,
       'Challans':        t.dispatches?.length ?? 0,
+      'Production Challans': t.challans?.length ?? 0,
       'Receipts':        t.receipts?.length ?? 0,
       'Payments':        t.payments?.length ?? 0,
       'References':      t.references?.length ?? 0,
       'Shared Variants': t.sharedVariants?.length ?? 0,
       'Activity Logs':   t.activityLogs?.length ?? 0,
+      'Stock Transactions': t.stockTransactions?.length ?? 0,
     };
 
     return { ok: true, message: 'Full backup restored. Reloading…', counts };

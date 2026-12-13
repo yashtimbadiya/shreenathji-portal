@@ -23,6 +23,7 @@ import {
   fetchActivityLogs,
   fetchReferences,
   fetchSharedVariants,
+  fetchStockTransactions,
   fetchChallans,
   saveChallan,
   saveChallans,
@@ -36,6 +37,7 @@ import {
   saveActivityLog,
   saveReference,
   saveSharedVariant,
+  saveStockTransaction,
   deleteReferenceRecord,
   deleteSharedVariantRecord,
   deleteJobWorkRecord,
@@ -724,7 +726,7 @@ export const useAppStore = create<AppState>()(
       // Uses IndexedDB as the source of truth; falls back gracefully if empty.
       loadLocalData: async () => {
         try {
-          const [categories, products, jobWorks, vendors, receipts, dispatches, payments, activityLogs, references, sharedVariants, challans] =
+          const [categories, products, jobWorks, vendors, receipts, dispatches, payments, activityLogs, references, sharedVariants, challans, stockTransactions] =
             await Promise.all([
               fetchCategories(),
               fetchProducts(),
@@ -737,6 +739,7 @@ export const useAppStore = create<AppState>()(
               fetchReferences(),
               fetchSharedVariants(),
               fetchChallans(),
+              fetchStockTransactions(),
             ]);
 
           const currentYear = new Date().getFullYear();
@@ -760,6 +763,7 @@ export const useAppStore = create<AppState>()(
               portalDb.receipts.bulkPut(RECEIPTS),
               portalDb.payments.bulkPut(PAYMENTS),
               portalDb.activityLogs.bulkPut(ACTIVITY_LOGS),
+              portalDb.stockTransactions.bulkPut(STOCK_TRANSACTIONS),
             ]);
           }
 
@@ -803,7 +807,7 @@ export const useAppStore = create<AppState>()(
             dispatches: loadedDispatches,
             payments: loadedPayments,
             activityLogs: loadedActivityLogs,
-            stockTransactions: shouldSeedDemoData ? STOCK_TRANSACTIONS : get().stockTransactions,
+            stockTransactions: shouldSeedDemoData ? STOCK_TRANSACTIONS : stockTransactions ?? [],
             references: references ?? [],
             sharedVariants: sharedVariants ?? [],
             challans: challans ?? [],
@@ -1148,6 +1152,26 @@ export const useAppStore = create<AppState>()(
           return null;
         }
 
+        const isInPeriod = (iso: string, paymentPeriod?: string) =>
+          !paymentPeriod || iso.slice(0, 7) === paymentPeriod;
+        const receiptOwed = get().jobWorks
+          .filter((job) => job.vendorId === vendorId && isInPeriod(job.issueDate, period))
+          .reduce(
+            (total, job) => total + job.items.reduce(
+              (jobTotal, item) => jobTotal + item.receivedQuantity * (item.rate ?? 0),
+              0,
+            ),
+            0,
+          );
+        const receiptPreviouslyPaid = get().payments
+          .filter((payment) => payment.vendorId === vendorId && isInPeriod(payment.date, period))
+          .reduce((total, payment) => total + payment.paid, 0);
+        const outstanding = Math.max(0, receiptOwed - receiptPreviouslyPaid);
+        if (amount > outstanding) {
+          get().addToast(`Payment cannot exceed the outstanding balance of ₹${outstanding.toLocaleString('en-IN')}`, 'error');
+          return null;
+        }
+
         const counter = get().paymentReceiptCounter + 1;
         const receiptNumber = formatDocumentNumber(get().settings.paymentReceiptPrefix, counter);
 
@@ -1171,6 +1195,9 @@ export const useAppStore = create<AppState>()(
           method,
           reference,
           period,
+          receiptOwed,
+          receiptPreviouslyPaid,
+          receiptBalance: outstanding - amount,
         };
 
         set((s) => ({
@@ -1631,6 +1658,8 @@ export const useAppStore = create<AppState>()(
           user: get().currentUser?.name ?? 'System',
         };
         set((s) => ({ stockTransactions: [txn, ...s.stockTransactions] }));
+        void saveStockTransaction(txn);
+        scheduleBackup();
         get().addToast(`Inventory updated — +${quantity} added`);
       },
 

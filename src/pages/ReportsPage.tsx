@@ -11,6 +11,15 @@ import { useListPointerNavigation } from '../hooks/useListPointerNavigation';
 
 const STATUS_OPTIONS = ['Any', 'Draft', 'Sent', 'Processing', 'Partial', 'Completed', 'Overdue', 'Cancelled', 'Rejected'];
 
+const REPORT_PRINT_CSS = `
+  @media print {
+    @page { size: A4 landscape; margin: 8mm; }
+    .report-print { font-size: 7px; }
+    .report-print table { width: 100%; table-layout: fixed; }
+    .report-print th, .report-print td { padding: 2px !important; white-space: normal !important; overflow-wrap: anywhere; }
+  }
+`;
+
 function parseCity(address = '') {
   return address.split(',')[0].trim();
 }
@@ -211,11 +220,14 @@ export function ReportsPage() {
   ];
 
   return (
-    <div>
-      <PageHeader title="Reports" subtitle="Filter reports by date, vendor, product, sub product, and status." />
+    <div className="report-print">
+      <style>{REPORT_PRINT_CSS}</style>
+      <div className="no-print">
+        <PageHeader title="Reports" subtitle="Filter reports by date, vendor, product, sub product, and status." />
+      </div>
 
       {/* ── Filters ─────────────────────────────────────────────────────────── */}
-      <Card className="mb-6 p-6">
+      <Card className="no-print mb-6 p-6">
         <CardHeader title="Filters" />
         <div className="grid gap-4 md:grid-cols-6 mt-4 items-end">
           <Input
@@ -270,7 +282,7 @@ export function ReportsPage() {
       </Card>
 
       {/* ── Export bar ─────────────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-4">
+      <div className="no-print flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-4">
         <p className="text-sm text-muted">
           Showing <strong>{unifiedReportRows.length}</strong> job work{unifiedReportRows.length !== 1 ? 's' : ''} for the selected filters.
         </p>

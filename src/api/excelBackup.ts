@@ -15,13 +15,15 @@
  *   Receipts    — receipt records
  *   Payments    — payment records
  *   SharedVariants — shared variant library
+ *   ProductionChallans — production-register challans
+ *   StockTransactions — inventory ledger
  */
 
 import * as XLSX from 'xlsx';
 import { portalDb } from './supabaseClient';
 import type {
   JobWork, JobWorkItem, Vendor, Category, Product,
-  DispatchRecord, ReceiptRecord, Payment, ReferenceRecord, SharedVariant,
+  Challan, DispatchRecord, ReceiptRecord, Payment, ReferenceRecord, SharedVariant, StockTransaction,
 } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -58,7 +60,7 @@ function fromSheet<T>(ws: XLSX.WorkSheet | undefined): T[] {
 export async function exportToExcel(): Promise<void> {
   const [
     jobWorks, vendors, categories, products,
-    dispatches, receipts, payments, references, sharedVariants,
+    dispatches, receipts, payments, references, sharedVariants, challans, stockTransactions,
   ] = await Promise.all([
     portalDb.jobWorks.toArray(),
     portalDb.vendors.toArray(),
@@ -69,6 +71,8 @@ export async function exportToExcel(): Promise<void> {
     portalDb.payments.toArray(),
     portalDb.references.toArray(),
     portalDb.sharedVariants.toArray(),
+    portalDb.challans.toArray(),
+    portalDb.stockTransactions.toArray(),
   ]);
 
   const wb = XLSX.utils.book_new();
@@ -186,6 +190,9 @@ export async function exportToExcel(): Promise<void> {
   }));
   XLSX.utils.book_append_sheet(wb, toSheet(svRows), 'SharedVariants');
 
+  XLSX.utils.book_append_sheet(wb, toSheet(challans), 'ProductionChallans');
+  XLSX.utils.book_append_sheet(wb, toSheet(stockTransactions), 'StockTransactions');
+
   // ── Meta sheet (first sheet for context) ─────────────────────────────────
   const metaSheet = XLSX.utils.aoa_to_sheet([
     ['Shreenathji Enterprise — Full Backup'],
@@ -202,6 +209,8 @@ export async function exportToExcel(): Promise<void> {
     ['Receipts',       receipts.length],
     ['Payments',       payments.length],
     ['SharedVariants', sharedVariants.length],
+    ['Production Challans', challans.length],
+    ['Stock Transactions', stockTransactions.length],
     [''],
     ['Note: Sheets with JSON columns (Products, References, Dispatches, Receipts, SharedVariants)'],
     ['contain serialised arrays. Import using this app to restore correctly.'],
@@ -341,6 +350,9 @@ export async function importFromExcel(file: File): Promise<ImportResult> {
       })(),
     }));
 
+    const challans = fromSheet<Challan>(wb.Sheets['ProductionChallans']);
+    const stockTransactions = fromSheet<StockTransaction>(wb.Sheets['StockTransactions']);
+
     // ── Bulk-upsert into IndexedDB ────────────────────────────────────────
     await Promise.all([
       jobWorks.length       ? portalDb.jobWorks.bulkPut(jobWorks)           : Promise.resolve(),
@@ -352,6 +364,8 @@ export async function importFromExcel(file: File): Promise<ImportResult> {
       receipts.length       ? portalDb.receipts.bulkPut(receipts)           : Promise.resolve(),
       payments.length       ? portalDb.payments.bulkPut(payments)           : Promise.resolve(),
       sharedVariants.length ? portalDb.sharedVariants.bulkPut(sharedVariants) : Promise.resolve(),
+      challans.length ? portalDb.challans.bulkPut(challans) : Promise.resolve(),
+      stockTransactions.length ? portalDb.stockTransactions.bulkPut(stockTransactions) : Promise.resolve(),
     ]);
 
     const counts = {
@@ -364,6 +378,8 @@ export async function importFromExcel(file: File): Promise<ImportResult> {
       'Receipts':        receipts.length,
       'Payments':        payments.length,
       'Shared Variants': sharedVariants.length,
+      'Production Challans': challans.length,
+      'Stock Transactions': stockTransactions.length,
     };
 
     return {

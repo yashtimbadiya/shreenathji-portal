@@ -70,9 +70,9 @@ function formatCurrency(n: number) {
 }
 
 // ─── Inline challan print dialog ─────────────────────────────────────────────
-// Shows a full A5-landscape preview of the challan inside a scrollable modal.
-// Clicking "Print" calls window.print() which hides everything except the
-// #challan-print-area div (via CHALLAN_PRINT_CSS).
+// Shows a full A5 preview of the challan inside a scrollable modal.
+// Printing always uses the dedicated popup renderer so application UI never
+// leaks into the printed document.
 
 function PrintChallanDialog({
   challanId,
@@ -124,9 +124,20 @@ function PrintChallanDialog({
   const handlePrint  = () => printChallan(printData, orientation);
   const handleViewChallan = () => navigate(`/challans/${challanId}`);
 
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        handlePrint();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [orientation, printData]);
+
   return (
     <>
-      {/* ── Print CSS injected globally: hides everything except the preview ── */}
+      {/* Kept for backward compatibility; printing is handled by printChallan. */}
       <style>{CHALLAN_PRINT_CSS}</style>
 
       {/* ── Modal overlay (hidden on print via .no-print) ── */}
@@ -211,7 +222,8 @@ function PrintChallanDialog({
         {/* ── Keyboard hint ── */}
         <p className="no-print mt-4 text-xs text-white/60">
           <kbd className="bg-white/10 px-1.5 py-0.5 rounded font-mono">Esc</kbd> — close &nbsp;·&nbsp;
-          <kbd className="bg-white/10 px-1.5 py-0.5 rounded font-mono">Ctrl+P</kbd> — print
+          <kbd className="bg-white/10 px-1.5 py-0.5 rounded font-mono">Ctrl+P</kbd> — print this challan &nbsp;·&nbsp;
+          Load A5 paper against the printer tray’s left guide, then select <strong>A5</strong> and <strong>Actual size / 100%</strong>.
         </p>
       </div>
     </>
@@ -1282,9 +1294,6 @@ export function CreateJobWorkPage() {
                 <Button type="button" variant="ghost"
                   onClick={() => { clearDraft(); navigate('/job-works'); }}>
                   Cancel
-                </Button>
-                <Button type="button" variant="ghost" onClick={() => window.print()}>
-                  Print
                 </Button>
                 <Button type="button" variant="outline"
                   onClick={() => handleSave('draft')}

@@ -433,8 +433,8 @@ export function printChallan(
        internal padding. One margin, defined by us — the driver has nothing
        to add on top, so nothing is clipped and there is no stray left gap. */
     ${orientation === 'vertical'
-      ? '@page { size: 148mm 210mm; margin: 0; }'
-      : '@page { size: 210mm 148mm; margin: 0; }'}
+      ? '@page { size: A5 portrait; margin: 6mm; }'
+      : '@page { size: A5 landscape; margin: 6mm; }'}
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -450,14 +450,14 @@ export function printChallan(
     /* The page = the whole A5 sheet. Internal padding IS the print margin. */
     .page {
       width:  ${orientation === 'vertical' ? '148mm' : '210mm'};
-      min-height: ${orientation === 'vertical' ? '210mm' : '148mm'};
-      padding: 7mm;
+      min-height: ${orientation === 'vertical' ? '198mm' : '136mm'};
+      padding: 6mm;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
       font-size: ${orientation === 'vertical' ? '9.2pt' : '9pt'};
       background: #fff;
-      overflow: hidden;
+      overflow: visible;
     }
     /* On screen, show it as a floating sheet. */
     @media screen {
@@ -466,16 +466,18 @@ export function printChallan(
     }
     /* In print, the sheet fills exactly one page — no shadow, no clamp. */
     @media print {
-      html, body { width: auto; }
-      .page { box-shadow: none; margin: 0; }
+      html, body { width: auto; background: #fff; }
+      .page { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
     }
     /* Push the signature block to the bottom of the page */
     .spacer { flex: 1 1 auto; min-height: 8px; }
     /* Keep logical blocks together */
     .sigs, .header, .info-grid { page-break-inside: avoid; }
-    tr { page-break-inside: avoid; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
     /* Tables must fit the content width, never overflow it */
     table { width: 100%; max-width: 100%; table-layout: fixed; }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
     td, th { overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
 
     .header {

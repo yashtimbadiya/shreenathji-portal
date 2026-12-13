@@ -110,13 +110,17 @@ export function ChallanDetailPage() {
           <Button variant="outline" onClick={() => printChallan(printData, orientation)}>
             <Printer size={16} /> Print A5
           </Button>
-          <Button variant="outline">
+          <Button variant="outline" disabled title="PDF download is not available yet">
             <Download size={16} /> Download PDF
           </Button>
-          <Button variant="outline">
+          <Button variant="outline" disabled title="Sharing is not available yet">
             <Share2 size={16} /> Share
           </Button>
         </div>
+      </div>
+
+      <div className="no-print max-w-[860px] mx-auto mb-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-800">
+        <strong>Left-feed A5 setup:</strong> load the A5 sheet against the tray’s left guide, then choose <strong>A5</strong> paper and <strong>Actual size / 100%</strong> in the printer dialog. Do not use “Fit to page”.
       </div>
 
       {/* ── Page label (screen only) ── */}
