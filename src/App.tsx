@@ -23,6 +23,7 @@ import { AddChallanPage, EditChallanRegisterPage } from './pages/ChallanFormPage
 import { ChallanSlipPage } from './pages/ChallanSlipPage';
 import { RateCardPage } from './pages/RateCardPage';
 import { SharedVariantsPage } from './pages/SharedVariantsPage';
+import { AddInventoryPage, InventoryPage, StockLedgerPage } from './pages/InventoryPage';
 
 export default function App() {
   return (
@@ -68,6 +69,9 @@ export default function App() {
         <Route path="references/:id" element={<ViewReferencePage />} />
         <Route path="references/:id/edit" element={<EditReferencePage />} />
         <Route path="shared-variants" element={<SharedVariantsPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="inventory/new" element={<AddInventoryPage />} />
+        <Route path="inventory/ledger/:variantId" element={<StockLedgerPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

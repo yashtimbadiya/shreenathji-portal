@@ -89,6 +89,7 @@ function PrintChallanDialog({
   const vendors    = useAppStore((s) => s.vendors);
   const products   = useAppStore((s) => s.products);
   const categories = useAppStore((s) => s.categories);
+  const references = useAppStore((s) => s.references);
   const settings   = useAppStore((s) => s.settings);
   const [orientation, setOrientation] = useState<PrintOrientation>('vertical');
   const [printScale, setPrintScale] = useState<PrintScale>(100);
@@ -120,7 +121,7 @@ function PrintChallanDialog({
 
   if (!dispatch || !job) return null;
 
-  const printData = buildChallanPrintData(dispatch, job, vendor, products, categories, settings);
+  const printData = buildChallanPrintData(dispatch, job, vendor, products, categories, settings, references);
 
   const handlePrint  = () => printChallan(printData, orientation, printScale);
   const handleViewChallan = () => navigate(`/challans/${challanId}`);
@@ -149,7 +150,7 @@ function PrintChallanDialog({
         className="no-print fixed inset-0 z-50 flex flex-col items-center bg-black/60 backdrop-blur-sm overflow-y-auto py-8"
       >
         {/* ── Top bar: title + action buttons ── */}
-        <div className="no-print w-full max-w-[860px] px-4 mb-4 flex items-center gap-3 flex-shrink-0">
+        <div className="no-print w-full max-w-[860px] px-4 mb-4 flex flex-col items-center gap-3 flex-shrink-0">
           {/* Left: success badge */}
           <div className="flex items-center gap-2.5 bg-green-50 border border-green-200 rounded-xl px-4 py-2.5">
             <span className="text-green-600 text-lg leading-none">✓</span>
@@ -160,11 +161,11 @@ function PrintChallanDialog({
           </div>
 
           {/* Right: actions */}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={handleViewChallan}
-              className="no-print inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-border bg-white text-sm font-medium text-charcoal hover:bg-surface transition-colors"
+              className="no-print inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-white text-sm font-medium text-charcoal hover:bg-surface transition-colors"
             >
               <ExternalLink size={14} />
               View Challan
@@ -200,7 +201,7 @@ function PrintChallanDialog({
               ref={printBtnRef}
               type="button"
               onClick={handlePrint}
-              className="no-print inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand/90 transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 shadow-sm"
+              className="no-print inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand/90 transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 shadow-sm"
             >
               <Printer size={15} />
               Print A5
@@ -217,7 +218,7 @@ function PrintChallanDialog({
         </div>
 
         {/* ── A5 preview card — this IS the print target ── */}
-        <div className="w-full max-w-[860px] px-4 flex-shrink-0">
+        <div className={`w-full px-4 flex-shrink-0 ${orientation === 'vertical' ? 'max-w-[592px]' : 'max-w-[826px]'}`}>
           {/* Paper shadow / frame */}
           <div className="rounded-xl shadow-2xl ring-1 ring-black/10 bg-white">
             {/* Page label */}
@@ -458,6 +459,10 @@ export function CreateJobWorkPage() {
     const qtys:     Record<string, string> = {};
     const weights:  Record<string, string> = {};
     const variants: Record<string, string> = {};
+    const referenceWeight = selectedRefData.weight;
+    const totalReferencePieces = refItems.reduce((sum, item) => sum + item.pieces, 0);
+    let assignedWeight = 0;
+
     refItems.forEach((item, idx) => {
       const prod          = products.find((p) => p.id === item.productId);
       const activeVars    = prod?.variants.filter((v) => v.status === 'Active') ?? [];
@@ -471,7 +476,18 @@ export function CreateJobWorkPage() {
       const key           = makeItemKey(item.productId, resolvedVar, idx);
       qtys[key]           = String(item.pieces);
       rates[key]          = prod?.rate ? String(prod.rate) : '';
-      weights[key]        = '';
+      // A reference stores one total weight. Copy it to the job automatically:
+      // for one item it is the full weight; for multiple items it is apportioned
+      // by pieces, with the final line carrying any rounding remainder.
+      if (referenceWeight != null && referenceWeight > 0 && totalReferencePieces > 0) {
+        const itemWeight = idx === refItems.length - 1
+          ? referenceWeight - assignedWeight
+          : Number((referenceWeight * item.pieces / totalReferencePieces).toFixed(3));
+        assignedWeight += itemWeight;
+        weights[key] = String(Number(itemWeight.toFixed(3)));
+      } else {
+        weights[key] = '';
+      }
       variants[key]       = resolvedVar;
     });
     setDraftRates(rates);
@@ -941,6 +957,7 @@ export function CreateJobWorkPage() {
                         const qty    = draftQtys[item._key]  ?? '';
                         const rate   = draftRates[item._key] ?? '';
                         const amount = (Number(qty) || 0) * (Number(rate) || 0);
+                        const weight = draftWeights[item._key] ?? '';
                         const hasQty = Number(qty) > 0;
 
                         // The draft key is index-based and stable, so changing
@@ -1011,7 +1028,7 @@ export function CreateJobWorkPage() {
                                 </div>
                               ) : null}
 
-                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
+                              <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 items-end">
                               {/* Rate */}
                               <div>
                                 <label className="block text-xs font-semibold text-muted uppercase mb-1.5">
@@ -1073,6 +1090,23 @@ export function CreateJobWorkPage() {
                                     {formatUnit(prod?.unit ?? 'Pic')}
                                   </span>
                                 </div>
+                              </div>
+
+                              {/* Prefilled from the selected reference; editable before adding. */}
+                              <div>
+                                <label className="block text-xs font-semibold text-muted uppercase mb-1.5">
+                                  Weight (kg)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.001"
+                                  value={weight}
+                                  onChange={(e) => setDraftWeights((prev) => ({ ...prev, [item._key]: e.target.value }))}
+                                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                                  placeholder="0.000"
+                                  autoComplete="off"
+                                />
                               </div>
 
                               {/* Amount (read-only) */}

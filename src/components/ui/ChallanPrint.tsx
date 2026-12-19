@@ -20,7 +20,7 @@
  * All non-print UI (action bars, modal chrome) carries className="no-print".
  */
 
-import type { Category, Product, Settings, Vendor } from '../../types';
+import type { Category, Product, ReferenceRecord, Settings, Vendor } from '../../types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -101,7 +101,9 @@ export function ChallanPrintPreview({
   const isClassic = settings.challanPrintStyle !== 'modern';
   const borderWidth = settings.challanBorderStyle === 'bold' ? '2px' : settings.challanBorderStyle === 'none' ? '0' : '1px';
   const showCategory = settings.challanShowCategory !== false;
-  const showWeight = settings.challanShowWeight !== false && totalWeight != null;
+  // The column is a configured part of the challan layout. Do not make it
+  // disappear just because an older challan has no saved weight values.
+  const showWeight = settings.challanShowWeight !== false;
   const showRate = settings.challanShowRate !== false;
   const showAmount = settings.challanShowAmount !== false;
   const totalLabelColumns = 2 + (showCategory ? 1 : 0) + (items.some((i) => i.variantName) ? 1 : 0);
@@ -178,7 +180,7 @@ export function ChallanPrintPreview({
               <MetaRow label="Job No."     value={jobNumber} />
               {reference && <MetaRow label="Reference" value={reference} highlight />}
               {showWeight && (
-                <MetaRow label="Total Weight" value={`${totalWeight.toFixed(3)} kg`} />
+                <MetaRow label="Total Weight" value={totalWeight != null ? `${totalWeight.toFixed(3)} kg` : '—'} />
               )}
             </tbody>
           </table>
@@ -208,22 +210,22 @@ export function ChallanPrintPreview({
         <thead>
           <tr>
             <th style={{ ...TH, textAlign: 'center',  width: '28px'  }}>#</th>
-            <th style={{ ...TH, textAlign: 'left'                    }}>Product (Sub-product)</th>
-            {showCategory && <th style={{ ...TH, textAlign: 'left' }}>Category</th>}
+            <th style={{ ...TH, textAlign: 'left', width: showCategory ? '34%' : '48%' }}>Product (Sub-product)</th>
+            {showCategory && <th style={{ ...TH, textAlign: 'left', width: '13%' }}>Category</th>}
             {items.some((i) => i.variantName) &&
-              <th style={{ ...TH, textAlign: 'left'                  }}>Variant</th>}
-            <th style={{ ...TH, textAlign: 'right', width: '70px'   }}>Pieces</th>
+              <th style={{ ...TH, textAlign: 'left', width: '10%' }}>Variant</th>}
+            <th style={{ ...TH, textAlign: 'right', width: '9%' }}>Pieces</th>
             {showWeight &&
-              <th style={{ ...TH, textAlign: 'right', width: '80px' }}>Wt (kg)</th>}
-            {showRate && <th style={{ ...TH, textAlign: 'right', width: '72px' }}>Rate (₹)</th>}
-            {showAmount && <th style={{ ...TH, textAlign: 'right', width: '82px' }}>Amount (₹)</th>}
+              <th style={{ ...TH, textAlign: 'right', width: '10%' }}>Wt (kg)</th>}
+            {showRate && <th style={{ ...TH, textAlign: 'right', width: '9%' }}>Rate (₹)</th>}
+            {showAmount && <th style={{ ...TH, textAlign: 'right', width: '11%' }}>Amount (₹)</th>}
           </tr>
         </thead>
         <tbody>
           {items.map((item, i) => (
             <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#fafafa' }}>
               <td style={{ ...TD, textAlign: 'center', color: '#9ca3af' }}>{i + 1}</td>
-              <td style={{ ...TD, fontWeight: 600 }}>{item.productName}</td>
+              <td style={{ ...TD, fontWeight: 600, whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'normal', lineHeight: 1.35 }}>{item.productName}</td>
               {showCategory && <td style={{ ...TD, color: '#6b7280' }}>{item.categoryName}</td>}
               {items.some((it) => it.variantName) &&
                 <td style={{ ...TD, color: '#6b7280' }}>{item.variantName ?? '—'}</td>}
@@ -253,7 +255,7 @@ export function ChallanPrintPreview({
             </td>
             {showWeight &&
               <td style={{ ...TD, textAlign: 'right', fontWeight: 700 }}>
-                {totalWeight.toFixed(3)} kg
+                {totalWeight != null ? `${totalWeight.toFixed(3)} kg` : '—'}
               </td>}
             {showRate && <td style={{ ...TD }} />}
             {showAmount && <td style={{ ...TD, textAlign: 'right', fontWeight: 800, color: '#c41e3a', fontSize: '12px' }}>
@@ -354,14 +356,29 @@ export function buildChallanPrintData(
     jobNumber: string;
     process: string;
     reference?: string;
-    items: { id: string; productId: string; variantId: string; rate?: number }[];
+    items: { id: string; productId: string; variantId: string; rate?: number; weight?: number }[];
   } | undefined,
   vendor: Pick<Vendor, 'name' | 'contactPerson' | 'mobile' | 'gstNumber'> | null,
   products: Product[],
   categories: Category[],
   settings: Pick<Settings, 'companyName' | 'address' | 'phone' | 'gstin' | 'challanHeaderLine1' | 'challanHeaderLine2' | 'challanPrintTitle' | 'challanFooterText' | 'challanTerms'>,
+  references: ReferenceRecord[] = [],
 ): ChallanPrintData {
-  const lineItems: ChallanLineItem[] = dispatch.items.map((di) => {
+  // Compatibility path for challans created before weights were copied into
+  // dispatch records. It is safe only for one referenced document; multi-ref
+  // jobs require the stored per-item weights created by the current flow.
+  const referenceNumbers = (job?.reference ?? '').split(',').map((value) => value.trim()).filter(Boolean);
+  const legacyReference = referenceNumbers.length === 1
+    ? references.find((reference) => reference.referenceNumber.trim() === referenceNumbers[0])
+    : undefined;
+  const useLegacyReferenceWeight =
+    dispatch.items.every((item) => item.weight == null) &&
+    legacyReference?.weight != null &&
+    legacyReference.weight > 0;
+  const totalDispatchPieces = dispatch.items.reduce((sum, item) => sum + item.quantity, 0);
+  let legacyWeightAssigned = 0;
+
+  const lineItems: ChallanLineItem[] = dispatch.items.map((di, index) => {
     // Prefer jobWorkItemId match (unique); fall back to variantId for old records
     let jobItem = job?.items.find((ji) => di.jobWorkItemId && di.jobWorkItemId === ji.id);
     if (!jobItem) jobItem = job?.items.find((ji) => ji.variantId === di.variantId);
@@ -373,13 +390,19 @@ export function buildChallanPrintData(
     const variant  = product?.variants.find((v) => v.id === di.variantId);
     const category = product ? categories.find((c) => c.id === product.categoryId) : undefined;
     const rate     = jobItem?.rate ?? 0;
+    const legacyWeight = useLegacyReferenceWeight && totalDispatchPieces > 0
+      ? (index === dispatch.items.length - 1
+          ? legacyReference!.weight! - legacyWeightAssigned
+          : Number((legacyReference!.weight! * di.quantity / totalDispatchPieces).toFixed(3)))
+      : undefined;
+    if (legacyWeight != null) legacyWeightAssigned += legacyWeight;
 
     return {
       productName:  product?.name   ?? '—',
       categoryName: category?.name  ?? '—',
       variantName:  variant?.name,
       quantity:     di.quantity,
-      weight:       di.weight ?? null,
+      weight:       di.weight ?? jobItem?.weight ?? legacyWeight ?? null,
       rate,
       amount:       di.quantity * rate,
     };
@@ -429,7 +452,10 @@ export function printChallan(
   const isClassic = settings.challanPrintStyle !== 'modern';
   const borderWidth = settings.challanBorderStyle === 'bold' ? '2px' : settings.challanBorderStyle === 'none' ? '0' : '1px';
   const showCategory = settings.challanShowCategory !== false;
-  const showWeight = settings.challanShowWeight !== false && totalWeight != null;
+  // Keep the configured weight field visible even when this dispatch has no
+  // recorded weight. This makes the document layout consistent and highlights
+  // that the source weight still needs to be entered.
+  const showWeight = settings.challanShowWeight !== false;
   const showRate = settings.challanShowRate !== false;
   const showAmount = settings.challanShowAmount !== false;
   const totalLabelColumns = 2 + (showCategory ? 1 : 0) + (hasVariants ? 1 : 0);
@@ -450,12 +476,12 @@ export function printChallan(
   const itemRows = items.map((item, i) => `
     <tr style="background:${i % 2 === 0 ? '#fff' : '#fafafa'}">
       <td style="text-align:center;color:#9ca3af">${i + 1}</td>
-      <td style="font-weight:600">${esc(item.productName)}</td>
+      <td class="product-col" style="font-weight:600">${esc(item.productName)}</td>
       ${showCategory ? `<td style="color:#6b7280">${esc(item.categoryName)}</td>` : ''}
-      ${hasVariants ? `<td style="color:#6b7280">${esc(item.variantName ?? '—')}</td>` : ''}
-      <td style="text-align:right">${item.quantity.toLocaleString('en-IN')}</td>
+      ${hasVariants ? `<td class="variant-col" style="color:#6b7280">${esc(item.variantName ?? '—')}</td>` : ''}
+      <td class="pieces-col" style="text-align:right">${item.quantity.toLocaleString('en-IN')}</td>
       ${showWeight ? `<td style="text-align:right;color:#6b7280">${item.weight != null ? (item.weight as number).toFixed(3) : '—'}</td>` : ''}
-      ${showRate ? `<td style="text-align:right;color:#6b7280">${fmtN(item.rate)}</td>` : ''}
+      ${showRate ? `<td class="rate-col" style="text-align:right;color:#6b7280">${fmtN(item.rate)}</td>` : ''}
       ${showAmount ? `<td style="text-align:right;font-weight:700">${fmtN(item.amount)}</td>` : ''}
     </tr>`).join('');
 
@@ -565,6 +591,10 @@ export function printChallan(
       background: #f9fafb; letter-spacing: .02em;
     }
     table.items td { border: 1px solid #d1d5db; padding: 3px 6px; }
+    table.items .product-col { width: ${showCategory ? '34%' : '48%'}; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: normal; line-height: 1.35; }
+    table.items .variant-col { width: 10%; }
+    table.items .pieces-col { width: 9%; }
+    table.items .rate-col { width: 9%; }
     table.items tfoot td {
       background: #f3f4f6; font-weight: 800; font-size: 8.5pt;
     }
@@ -600,7 +630,7 @@ export function printChallan(
         <tr><td class="meta-label">Date</td><td class="meta-val">${fmtD(date)}</td></tr>
         <tr><td class="meta-label">Job No.</td><td class="meta-val">${esc(jobNumber)}</td></tr>
         ${reference ? `<tr><td class="meta-label">Reference</td><td class="meta-hi">${esc(reference)}</td></tr>` : ''}
-        ${showWeight ? `<tr><td class="meta-label">Total Weight</td><td class="meta-val">${totalWeight!.toFixed(3)} kg</td></tr>` : ''}
+        ${showWeight ? `<tr><td class="meta-label">Total Weight</td><td class="meta-val">${totalWeight != null ? `${totalWeight.toFixed(3)} kg` : '—'}</td></tr>` : ''}
       </table>
     </div>
   </div>
@@ -627,12 +657,12 @@ export function printChallan(
     <thead>
       <tr>
         <th style="text-align:center;width:24px">#</th>
-        <th style="text-align:left">Product</th>
-        ${showCategory ? '<th style="text-align:left">Category</th>' : ''}
-        ${hasVariants ? '<th style="text-align:left">Variant</th>' : ''}
-        <th style="text-align:right;width:64px">Pieces</th>
+        <th class="product-col" style="text-align:left">Product</th>
+        ${showCategory ? '<th style="text-align:left;width:13%">Category</th>' : ''}
+        ${hasVariants ? '<th class="variant-col" style="text-align:left">Variant</th>' : ''}
+        <th class="pieces-col" style="text-align:right">Pieces</th>
         ${showWeight ? '<th style="text-align:right;width:72px">Wt (kg)</th>' : ''}
-        ${showRate ? '<th style="text-align:right;width:68px">Rate (₹)</th>' : ''}
+        ${showRate ? '<th class="rate-col" style="text-align:right">Rate (₹)</th>' : ''}
         ${showAmount ? '<th style="text-align:right;width:78px">Amount (₹)</th>' : ''}
       </tr>
     </thead>
@@ -641,7 +671,7 @@ export function printChallan(
       <tr>
         <td colspan="${totalLabelColumns}" style="text-transform:uppercase;letter-spacing:.04em">Grand Total</td>
         <td style="text-align:right">${totalPieces.toLocaleString('en-IN')} Pic</td>
-        ${showWeight ? `<td style="text-align:right">${totalWeight!.toFixed(3)} kg</td>` : ''}
+        ${showWeight ? `<td style="text-align:right">${totalWeight != null ? `${totalWeight.toFixed(3)} kg` : '—'}</td>` : ''}
         ${showRate ? '<td></td>' : ''}
         ${showAmount ? `<td style="text-align:right;color:#c41e3a;font-size:10pt">${fmtN(totalAmount)}</td>` : ''}
       </tr>

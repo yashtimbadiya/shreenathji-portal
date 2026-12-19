@@ -5,7 +5,6 @@ import { BackButton } from '../components/ui/BackButton';
 import { Button } from '../components/ui/Button';
 import { Card, PageHeader } from '../components/ui/Card';
 import { Input, Select } from '../components/ui/Input';
-import { getCategoryById } from '../data/mockData';
 import { useAppStore } from '../store/useAppStore';
 import { useEscapeBack } from '../hooks/useEscapeBack';
 import { useNewItemShortcut } from '../hooks/useNewItemShortcut';
@@ -47,7 +46,7 @@ export function InventoryPage() {
           variantId: v.id,
           productName: p.name,
           variantName: v.name,
-          category: getCategoryById(p.categoryId)?.name ?? '',
+          category: categories.find((category) => category.id === p.categoryId)?.name ?? '',
           factoryStock: v.factoryStock,
           withVendor: v.withVendor,
           rejected: v.rejected,

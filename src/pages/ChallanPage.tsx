@@ -68,6 +68,7 @@ export function ChallanDetailPage() {
   const vendors    = useAppStore((s) => s.vendors);
   const products   = useAppStore((s) => s.products);
   const categories = useAppStore((s) => s.categories);
+  const references = useAppStore((s) => s.references);
   const settings   = useAppStore((s) => s.settings);
   const [orientation, setOrientation] = useState<PrintOrientation>('vertical');
   const [printScale, setPrintScale] = useState<PrintScale>(100);
@@ -78,7 +79,7 @@ export function ChallanDetailPage() {
   const job    = jobWorks.find((j) => j.id === dispatch.jobWorkId);
   const vendor = vendors.find((v) => v.id === job?.vendorId) ?? null;
 
-  const printData = buildChallanPrintData(dispatch, job, vendor, products, categories, settings);
+  const printData = buildChallanPrintData(dispatch, job, vendor, products, categories, settings, references);
 
   return (
     <div>

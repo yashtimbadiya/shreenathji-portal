@@ -81,6 +81,8 @@ import { parseChallanRegister, isInternalParty } from '../api/challanImport';
 interface AppState {
   currentUser: User | null;
   connectionStatus: ConnectionStatus;
+  /** True only while the local IndexedDB records are being read into memory. */
+  isDataLoading: boolean;
   categories: Category[];
   products: Product[];
   users: User[];
@@ -313,6 +315,7 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       currentUser: null,
       connectionStatus: 'Local Server Connected',
+      isDataLoading: false,
       users: BOOTSTRAP_STATE.users,
       categories: BOOTSTRAP_STATE.categories,
       products: BOOTSTRAP_STATE.products,
@@ -339,6 +342,7 @@ export const useAppStore = create<AppState>()(
         set({
           currentUser: null,
           connectionStatus: 'Local Server Connected',
+          isDataLoading: false,
           users: BOOTSTRAP_STATE.users,
           categories: BOOTSTRAP_STATE.categories,
           products: BOOTSTRAP_STATE.products,
@@ -736,6 +740,7 @@ export const useAppStore = create<AppState>()(
       // Load everything from IndexedDB into the Zustand store.
       // Uses IndexedDB as the source of truth; falls back gracefully if empty.
       loadLocalData: async () => {
+        set({ isDataLoading: true });
         try {
           const [categories, products, jobWorks, vendors, receipts, dispatches, payments, activityLogs, references, sharedVariants, challans, stockTransactions] =
             await Promise.all([
@@ -849,6 +854,8 @@ export const useAppStore = create<AppState>()(
         } catch (error) {
           console.error('IndexedDB load failed', error);
           set({ connectionStatus: 'Offline' });
+        } finally {
+          set({ isDataLoading: false });
         }
       },
 
@@ -997,6 +1004,39 @@ export const useAppStore = create<AppState>()(
       createDispatch: (data) => {
         const counter = get().challanCounter + 1;
         const challanNumber = formatDocumentNumber(get().settings.challanPrefix, counter);
+        const sourceJob = get().jobWorks.find((job) => job.id === data.jobWorkId);
+        const stockMoves = new Map<string, { productId: string; variantId: string; quantity: number }>();
+        data.items.forEach((dispatchItem) => {
+          const jobItem = sourceJob?.items.find((item) =>
+            (dispatchItem.jobWorkItemId && dispatchItem.jobWorkItemId === item.id) ||
+            (!dispatchItem.jobWorkItemId && dispatchItem.variantId === item.variantId),
+          );
+          if (!jobItem) return;
+          const key = `${jobItem.productId}:${jobItem.variantId}`;
+          const current = stockMoves.get(key);
+          stockMoves.set(key, {
+            productId: jobItem.productId,
+            variantId: jobItem.variantId,
+            quantity: (current?.quantity ?? 0) + dispatchItem.quantity,
+          });
+        });
+        const stockTransactions: StockTransaction[] = [...stockMoves.values()].map((move) => {
+          const variant = get().products.find((product) => product.id === move.productId)
+            ?.variants.find((item) => item.id === move.variantId);
+          return {
+            id: generateId('stk'),
+            date: data.date,
+            productId: move.productId,
+            variantId: move.variantId,
+            transaction: 'Job work dispatch',
+            reference: challanNumber,
+            vendorId: sourceJob?.vendorId,
+            inQty: 0,
+            outQty: move.quantity,
+            balance: (variant?.factoryStock ?? 0) - move.quantity,
+            user: get().currentUser?.name ?? 'System',
+          };
+        });
         const dispatch: DispatchRecord = {
           ...data,
           id: generateId('d'),
@@ -1021,6 +1061,20 @@ export const useAppStore = create<AppState>()(
             dispatches: [dispatch, ...s.dispatches],
             challanCounter: counter,
             jobWorks,
+            products: s.products.map((product) => ({
+              ...product,
+              variants: product.variants.map((variant) => {
+                const move = stockMoves.get(`${product.id}:${variant.id}`);
+                return move
+                  ? {
+                      ...variant,
+                      factoryStock: variant.factoryStock - move.quantity,
+                      withVendor: variant.withVendor + move.quantity,
+                    }
+                  : variant;
+              }),
+            })),
+            stockTransactions: [...stockTransactions, ...s.stockTransactions],
           };
         });
 
@@ -1028,6 +1082,11 @@ export const useAppStore = create<AppState>()(
         void saveDispatch(dispatch);
         const updatedJob = get().jobWorks.find((j) => j.id === data.jobWorkId);
         if (updatedJob) void saveJobWork(updatedJob);
+        stockMoves.forEach((move) => {
+          const updatedProduct = get().products.find((product) => product.id === move.productId);
+          if (updatedProduct) void saveProduct(updatedProduct);
+        });
+        stockTransactions.forEach((transaction) => void saveStockTransaction(transaction));
 
         get().addActivity('JobWork', data.jobWorkId, 'Material dispatched');
         get().addToast('Material dispatched successfully');
@@ -1052,6 +1111,48 @@ export const useAppStore = create<AppState>()(
         const jobId = dispatch.jobWorkId;
         const challanNumber = dispatch.challanNumber;
 
+        // Once material has been received, reversing just the dispatch would
+        // corrupt job and inventory balances. Require a controlled correction
+        // workflow instead of silently changing stock history.
+        if (get().receipts.some((receipt) => receipt.jobWorkId === jobId)) {
+          get().addToast('This challan cannot be deleted after a receipt is recorded', 'error');
+          return;
+        }
+
+        const sourceJob = get().jobWorks.find((job) => job.id === jobId);
+        const stockMoves = new Map<string, { productId: string; variantId: string; quantity: number }>();
+        dispatch.items.forEach((dispatchItem) => {
+          const jobItem = sourceJob?.items.find((item) =>
+            (dispatchItem.jobWorkItemId && dispatchItem.jobWorkItemId === item.id) ||
+            (!dispatchItem.jobWorkItemId && dispatchItem.variantId === item.variantId),
+          );
+          if (!jobItem) return;
+          const key = `${jobItem.productId}:${jobItem.variantId}`;
+          const current = stockMoves.get(key);
+          stockMoves.set(key, {
+            productId: jobItem.productId,
+            variantId: jobItem.variantId,
+            quantity: (current?.quantity ?? 0) + dispatchItem.quantity,
+          });
+        });
+        const stockTransactions: StockTransaction[] = [...stockMoves.values()].map((move) => {
+          const variant = get().products.find((product) => product.id === move.productId)
+            ?.variants.find((item) => item.id === move.variantId);
+          return {
+            id: generateId('stk'),
+            date: new Date().toISOString().slice(0, 10),
+            productId: move.productId,
+            variantId: move.variantId,
+            transaction: 'Job work dispatch reversal',
+            reference: challanNumber,
+            vendorId: sourceJob?.vendorId,
+            inQty: move.quantity,
+            outQty: 0,
+            balance: (variant?.factoryStock ?? 0) + move.quantity,
+            user: get().currentUser?.name ?? 'System',
+          };
+        });
+
         set((s) => {
           // Revert the sentQuantity that this challan added to its job's items.
           const jobWorks = s.jobWorks.map((j) => {
@@ -1071,6 +1172,20 @@ export const useAppStore = create<AppState>()(
           return {
             dispatches: s.dispatches.filter((d) => d.id !== id),
             jobWorks,
+            products: s.products.map((product) => ({
+              ...product,
+              variants: product.variants.map((variant) => {
+                const move = stockMoves.get(`${product.id}:${variant.id}`);
+                return move
+                  ? {
+                      ...variant,
+                      factoryStock: variant.factoryStock + move.quantity,
+                      withVendor: Math.max(0, variant.withVendor - move.quantity),
+                    }
+                  : variant;
+              }),
+            })),
+            stockTransactions: [...stockTransactions, ...s.stockTransactions],
           };
         });
 
@@ -1078,6 +1193,11 @@ export const useAppStore = create<AppState>()(
         void deleteDispatchRecord(id);
         const updatedJob = get().jobWorks.find((j) => j.id === jobId);
         if (updatedJob) void saveJobWork(updatedJob);
+        stockMoves.forEach((move) => {
+          const updatedProduct = get().products.find((product) => product.id === move.productId);
+          if (updatedProduct) void saveProduct(updatedProduct);
+        });
+        stockTransactions.forEach((transaction) => void saveStockTransaction(transaction));
 
         get().addActivity('JobWork', jobId, `Challan ${challanNumber} deleted`);
         get().addToast(`Challan ${challanNumber} deleted`);
@@ -1094,6 +1214,48 @@ export const useAppStore = create<AppState>()(
             return;
           }
 
+          const sourceJob = get().jobWorks.find((job) => job.id === data.jobWorkId);
+          const receiptMoves = new Map<string, {
+            productId: string;
+            variantId: string;
+            received: number;
+            rejected: number;
+            loss: number;
+          }>();
+          data.items.forEach((receiptItem) => {
+            const jobItem = sourceJob?.items.find((item) =>
+              (receiptItem.jobWorkItemId && receiptItem.jobWorkItemId === item.id) ||
+              (!receiptItem.jobWorkItemId && receiptItem.variantId === item.variantId),
+            );
+            if (!jobItem) return;
+            const key = `${jobItem.productId}:${jobItem.variantId}`;
+            const current = receiptMoves.get(key);
+            receiptMoves.set(key, {
+              productId: jobItem.productId,
+              variantId: jobItem.variantId,
+              received: (current?.received ?? 0) + receiptItem.received,
+              rejected: (current?.rejected ?? 0) + receiptItem.rejected,
+              loss: (current?.loss ?? 0) + receiptItem.loss,
+            });
+          });
+          const stockTransactions: StockTransaction[] = [...receiptMoves.values()].map((move) => {
+            const variant = get().products.find((product) => product.id === move.productId)
+              ?.variants.find((item) => item.id === move.variantId);
+            return {
+              id: generateId('stk'),
+              date: data.date,
+              productId: move.productId,
+              variantId: move.variantId,
+              transaction: move.rejected > 0 || move.loss > 0 ? 'Job work receipt / QC' : 'Job work receipt',
+              reference: receiptNumber,
+              vendorId: sourceJob?.vendorId,
+              inQty: move.received,
+              outQty: 0,
+              balance: (variant?.factoryStock ?? 0) + move.received,
+              user: get().currentUser?.name ?? 'System',
+            };
+          });
+
           set((s) => {
             const jobWorks = s.jobWorks.map((j) => {
               if (j.id !== data.jobWorkId) return j;
@@ -1107,19 +1269,43 @@ export const useAppStore = create<AppState>()(
                 return {
                   ...item,
                   receivedQuantity: item.receivedQuantity + ri.received,
-                  rejectedQuantity: item.rejectedQuantity,
-                  lossQuantity: item.lossQuantity,
+                  rejectedQuantity: item.rejectedQuantity + ri.rejected,
+                  lossQuantity: item.lossQuantity + ri.loss,
                 };
               });
               const updatedJob = { ...j, items };
               return { ...updatedJob, status: computeJobStatus(updatedJob) };
             });
-            return { receipts: [saved, ...s.receipts], jobWorks, receiptCounter };
+            return {
+              receipts: [saved, ...s.receipts],
+              jobWorks,
+              receiptCounter,
+              products: s.products.map((product) => ({
+                ...product,
+                variants: product.variants.map((variant) => {
+                  const move = receiptMoves.get(`${product.id}:${variant.id}`);
+                  if (!move) return variant;
+                  const accounted = move.received + move.rejected + move.loss;
+                  return {
+                    ...variant,
+                    factoryStock: variant.factoryStock + move.received,
+                    withVendor: Math.max(0, variant.withVendor - accounted),
+                    rejected: variant.rejected + move.rejected,
+                  };
+                }),
+              })),
+              stockTransactions: [...stockTransactions, ...s.stockTransactions],
+            };
           });
 
           // persist updated job to IndexedDB
           const updatedJob = get().jobWorks.find((j) => j.id === data.jobWorkId);
           if (updatedJob) void saveJobWork(updatedJob);
+          receiptMoves.forEach((move) => {
+            const updatedProduct = get().products.find((product) => product.id === move.productId);
+            if (updatedProduct) void saveProduct(updatedProduct);
+          });
+          stockTransactions.forEach((transaction) => void saveStockTransaction(transaction));
 
           get().addActivity('JobWork', data.jobWorkId, 'Material received');
           get().addToast('Receipt confirmed successfully');

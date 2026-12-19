@@ -205,6 +205,8 @@ export interface JobWorkItem {
   rejectedQuantity: number;
   lossQuantity: number;
   rate?: number;
+  /** Dispatch weight copied from the originating reference (kg). */
+  weight?: number;
 }
 
 export interface JobWork {

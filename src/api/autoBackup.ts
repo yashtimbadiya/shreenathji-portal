@@ -174,8 +174,9 @@ export const BACKUP_FILE_PREFIX = 'snj-backup-';
 export function buildBackupFilename(date?: Date): string {
   const now  = date ?? new Date();
   const d    = now.toISOString().slice(0, 10);
-  const hhmm = now.toTimeString().slice(0, 5).replace(':', '-');
-  return `${BACKUP_FILE_PREFIX}${d}_${hhmm}.xlsx`;
+  const hhmmss = now.toTimeString().slice(0, 8).replace(/:/g, '-');
+  const ms = String(now.getMilliseconds()).padStart(3, '0');
+  return `${BACKUP_FILE_PREFIX}${d}_${hhmmss}-${ms}.xlsx`;
 }
 
 // ─── Workbook builder ─────────────────────────────────────────────────────────

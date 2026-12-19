@@ -40,6 +40,7 @@ export function JobWorkDetailPage() {
   const vendors = useAppStore((s) => s.vendors);
   const products = useAppStore((s) => s.products);
   const categories = useAppStore((s) => s.categories);
+  const references = useAppStore((s) => s.references);
   const settings = useAppStore((s) => s.settings);
   const addPayment = useAppStore((s) => s.addPayment);
   const deleteJobWork = useAppStore((s) => s.deleteJobWork);
@@ -252,7 +253,7 @@ export function JobWorkDetailPage() {
             </Card>
           ) : (
             jobDispatches.map((d) => {
-              const printData = buildChallanPrintData(d, job, vendor ?? null, products, categories, settings);
+              const printData = buildChallanPrintData(d, job, vendor ?? null, products, categories, settings, references);
               return (
                 <Card key={d.id} className="overflow-hidden">
                   {/* Action bar for this challan */}

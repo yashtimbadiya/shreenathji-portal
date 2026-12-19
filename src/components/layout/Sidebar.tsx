@@ -95,6 +95,7 @@ const navItems: NavItem[] = [
       { label: 'Subproducts',     path: '/products'        },
       { label: 'Shared Variants', path: '/shared-variants' },
       { label: 'References',      path: '/references'      },
+      { label: 'Inventory',       path: '/inventory'       },
     ],
   },
   {
@@ -125,12 +126,6 @@ const navItems: NavItem[] = [
     path: '/reports',
     icon: <BarChart3 size={18} />,
     section: 'reports',
-  },
-  {
-    label: 'Users',
-    path: '/users',
-    icon: <Users size={18} />,
-    section: 'users',
   },
   {
     label: 'Settings',

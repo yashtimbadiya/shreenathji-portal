@@ -30,7 +30,7 @@ import {
   cancelScheduledBackup,
 } from '../api/autoBackup';
 
-export function useAutoBackup() {
+export function useAutoBackup(dataIsReady: boolean) {
   /** Ensures the on-load backup runs at most once per mount. */
   const loadedRef = useRef(false);
   /** Prevents duplicate close attempts during a single unload event. */
@@ -38,11 +38,17 @@ export function useAutoBackup() {
 
   // ── ON LOAD: one folder backup this session (if permission already granted) ─
   useEffect(() => {
+    if (!dataIsReady) {
+      // A later sign-in must be allowed to take its own complete first backup.
+      loadedRef.current = false;
+      return;
+    }
     if (loadedRef.current) return;
     loadedRef.current = true;
-    // Fire-and-forget; skips silently when no folder/permission.
+    // Start only after IndexedDB has loaded, so a startup backup cannot race
+    // the initial data read and capture an incomplete workbook.
     void runAutoBackup();
-  }, []);
+  }, [dataIsReady]);
 
   // ── ON CLOSE: one final folder write (never on minimize / tab switch) ──────
   //

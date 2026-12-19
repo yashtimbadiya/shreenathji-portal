@@ -8,23 +8,35 @@ import { useAutoBackup } from '../../hooks/useAutoBackup';
 import { useGlobalEscNavigation } from '../../hooks/useGlobalEscNavigation';
 import { useFormPageNavigation } from '../../hooks/useFormPageNavigation';
 import { SHORTCUTS } from '../../lib/shortcuts';
+import { Database, LoaderCircle } from 'lucide-react';
 
 export function AppLayout() {
   const currentUser = useAppStore((s) => s.currentUser);
   const loadLocalData = useAppStore((s) => s.loadLocalData);
+  const isDataLoading = useAppStore((s) => s.isDataLoading);
   const navigate = useNavigate();
+  const [localDataReady, setLocalDataReady] = useState(false);
 
   // Whether the shortcuts help overlay is open — passed down to Navbar
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
-    if (currentUser) {
-      loadLocalData();
+    let active = true;
+    if (!currentUser) {
+      setLocalDataReady(false);
+      return () => { active = false; };
     }
+
+    setLocalDataReady(false);
+    void loadLocalData().finally(() => {
+      if (active) setLocalDataReady(true);
+    });
+
+    return () => { active = false; };
   }, [currentUser, loadLocalData]);
 
   // ── Auto-backup (on open + on close) ─────────────────────────────────────
-  useAutoBackup();
+  useAutoBackup(localDataReady);
 
   // ── Global ESC navigation (child → parent → dashboard) ───────────────────
   useGlobalEscNavigation();
@@ -87,6 +99,26 @@ export function AppLayout() {
         </main>
       </div>
       <ToastContainer />
+      {(!localDataReady || isDataLoading) && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[1px]"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-7 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Database className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div className="flex items-center justify-center gap-2 text-lg font-semibold text-slate-900">
+              <LoaderCircle className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
+              Loading your local data
+            </div>
+            <p className="mt-3 text-sm leading-6 text-slate-600">
+              Reading the securely stored records on this PC. Your automatic backup will begin only after this is complete.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
