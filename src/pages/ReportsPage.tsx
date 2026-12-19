@@ -8,6 +8,8 @@ import type { JobWork } from '../types';
 import { sortByDateDesc } from '../lib/sorting';
 import { priorityRowClass } from '../components/ui/PriorityBadge';
 import { useListPointerNavigation } from '../hooks/useListPointerNavigation';
+import { getJobGoodReceivedQuantity, getJobPendingQuantity, getJobSentQuantity } from '../lib/jobWorkMath';
+import { jobOwedAmount } from '../lib/vendorAccounting';
 
 const STATUS_OPTIONS = ['Any', 'Draft', 'Sent', 'Processing', 'Partial', 'Completed', 'Overdue', 'Cancelled', 'Rejected'];
 
@@ -25,16 +27,12 @@ function parseCity(address = '') {
 }
 
 function getPendingQuantity(job: JobWork) {
-  return job.items.reduce(
-    (sum, item) =>
-      sum + Math.max(0, item.sentQuantity - item.receivedQuantity - item.rejectedQuantity - item.lossQuantity),
-    0,
-  );
+  return getJobPendingQuantity(job);
 }
 
 /** The total bill for a job = Σ(sentQuantity × rate). Mirrors PaymentsPage. */
 function getJobBillAmount(job: JobWork) {
-  return job.items.reduce((sum, item) => sum + item.sentQuantity * (item.rate ?? 0), 0);
+  return jobOwedAmount(job);
 }
 
 /**
@@ -124,8 +122,8 @@ export function ReportsPage() {
       const receiptEntries  = filteredReceipts.filter((r)  => r.jobWorkId === job.id);
       const paymentEntries  = filteredPayments.filter((p)  => p.jobWorkId === job.id);
 
-      const sentQuantity     = job.items.reduce((s, i) => s + i.sentQuantity, 0);
-      const receivedQuantity = job.items.reduce((s, i) => s + i.receivedQuantity + i.rejectedQuantity + i.lossQuantity, 0);
+      const sentQuantity     = getJobSentQuantity(job);
+      const receivedQuantity = getJobGoodReceivedQuantity(job);
       const pendingQuantity  = getPendingQuantity(job);
 
       const totalPaidAmount  = paymentEntries.reduce((s, p) => s + p.paid, 0);

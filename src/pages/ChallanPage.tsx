@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BackButton } from '../components/ui/BackButton';
 import { Button } from '../components/ui/Button';
-import { buildChallanPrintData, CHALLAN_PRINT_CSS, ChallanPrintPreview, printChallan, type PrintOrientation } from '../components/ui/ChallanPrint';
+import { buildChallanPrintData, CHALLAN_PRINT_CSS, ChallanPrintPreview, PRINT_SCALE_OPTIONS, printChallan, type PrintOrientation, type PrintScale } from '../components/ui/ChallanPrint';
 import { Breadcrumb, Card, PageHeader } from '../components/ui/Card';
 import { Input, Select, Textarea } from '../components/ui/Input';
 import { formatDate } from '../data/mockData';
@@ -70,6 +70,7 @@ export function ChallanDetailPage() {
   const categories = useAppStore((s) => s.categories);
   const settings   = useAppStore((s) => s.settings);
   const [orientation, setOrientation] = useState<PrintOrientation>('vertical');
+  const [printScale, setPrintScale] = useState<PrintScale>(100);
 
   const dispatch = dispatches.find((d) => d.id === id);
   if (!dispatch) return <div className="text-center py-16 text-muted">Challan not found</div>;
@@ -107,7 +108,18 @@ export function ChallanDetailPage() {
               Vertical
             </button>
           </div>
-          <Button variant="outline" onClick={() => printChallan(printData, orientation)}>
+          <label className="flex items-center gap-2 text-xs font-medium text-muted">
+            Scale
+            <select
+              value={printScale}
+              onChange={(e) => setPrintScale(Number(e.target.value) as PrintScale)}
+              className="rounded-lg border border-border bg-white px-2 py-2 text-xs text-charcoal focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+              aria-label="A5 print scale"
+            >
+              {PRINT_SCALE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <Button variant="outline" onClick={() => printChallan(printData, orientation, printScale)}>
             <Printer size={16} /> Print A5
           </Button>
           <Button variant="outline" disabled title="PDF download is not available yet">
@@ -131,7 +143,7 @@ export function ChallanDetailPage() {
 
       {/* ── A5 preview card — this is also the print target ── */}
       <div className="max-w-[860px] mx-auto shadow-2xl ring-1 ring-black/10 rounded-b-xl bg-white">
-        <ChallanPrintPreview data={printData} orientation={orientation} />
+        <ChallanPrintPreview data={printData} orientation={orientation} scale={printScale} />
       </div>
     </div>
   );

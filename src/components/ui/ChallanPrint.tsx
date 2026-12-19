@@ -46,10 +46,20 @@ export interface ChallanPrintData {
   driver?: string;
   remarks?: string;
   items: ChallanLineItem[];
-  settings: Pick<Settings, 'companyName' | 'address' | 'phone' | 'gstin'>;
+  settings: Pick<Settings, 'companyName' | 'address' | 'phone' | 'gstin' | 'challanHeaderLine1' | 'challanHeaderLine2' | 'challanPrintTitle' | 'challanFooterText' | 'challanTerms' | 'challanPrintStyle' | 'challanBorderStyle' | 'challanShowCategory' | 'challanShowWeight' | 'challanShowRate' | 'challanShowAmount'>;
 }
 
 export type PrintOrientation = 'horizontal' | 'vertical';
+/** Output size relative to the selected A5 sheet. Smaller sizes give printers
+ * with larger non-printable margins some extra room. */
+export type PrintScale = 70 | 80 | 90 | 100;
+
+export const PRINT_SCALE_OPTIONS: { value: PrintScale; label: string }[] = [
+  { value: 70, label: '70% — compact' },
+  { value: 80, label: '80% — small margin' },
+  { value: 90, label: '90% — safe fit' },
+  { value: 100, label: '100% — actual size' },
+];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -73,18 +83,28 @@ function fmtDate(iso: string) {
 export function ChallanPrintPreview({
   data,
   orientation = 'horizontal',
+  scale = 100,
 }: {
   data: ChallanPrintData;
   orientation?: PrintOrientation;
+  scale?: PrintScale;
 }) {
   const { challanNumber, date, jobNumber, reference, process, vendor,
           transport, vehicleNumber, driver, remarks, items, settings } = data;
+  const printTitle = settings.challanPrintTitle?.trim() || 'Delivery Challan';
 
   const totalPieces = items.reduce((s, i) => s + i.quantity, 0);
   const totalAmount = items.reduce((s, i) => s + i.amount, 0);
   const totalWeight = items.some((i) => i.weight != null)
     ? items.reduce((s, i) => s + (i.weight ?? 0), 0)
     : null;
+  const isClassic = settings.challanPrintStyle !== 'modern';
+  const borderWidth = settings.challanBorderStyle === 'bold' ? '2px' : settings.challanBorderStyle === 'none' ? '0' : '1px';
+  const showCategory = settings.challanShowCategory !== false;
+  const showWeight = settings.challanShowWeight !== false && totalWeight != null;
+  const showRate = settings.challanShowRate !== false;
+  const showAmount = settings.challanShowAmount !== false;
+  const totalLabelColumns = 2 + (showCategory ? 1 : 0) + (items.some((i) => i.variantName) ? 1 : 0);
 
   const isVertical = orientation === 'vertical';
 
@@ -98,6 +118,9 @@ export function ChallanPrintPreview({
     fontSize:   '11px',
     color:      '#111827',
     boxSizing:  'border-box',
+    border: isClassic && borderWidth !== '0' ? `${borderWidth} solid #111827` : undefined,
+    transform: scale === 100 ? undefined : `scale(${scale / 100})`,
+    transformOrigin: 'top left',
     // NOTE: no overflow:hidden, no position:relative here — either would
     // prevent position:fixed from escaping the element during @media print.
   };
@@ -121,11 +144,17 @@ export function ChallanPrintPreview({
     <div id="challan-print-area" style={PAGE}>
 
       {/* ── HEADER ── */}
+      {(settings.challanHeaderLine1 || settings.challanHeaderLine2) && (
+        <div style={{ textAlign: 'center', fontSize: '10px', color: '#374151', lineHeight: 1.35, marginBottom: '6px' }}>
+          {settings.challanHeaderLine1 && <div style={{ fontWeight: 700 }}>{settings.challanHeaderLine1}</div>}
+          {settings.challanHeaderLine2 && <div>{settings.challanHeaderLine2}</div>}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-                    borderBottom: '2.5px solid #c41e3a', paddingBottom: '10px', marginBottom: '12px' }}>
+                    borderBottom: isClassic ? `${borderWidth} solid #111827` : '2.5px solid #c41e3a', paddingBottom: '10px', marginBottom: '12px' }}>
         {/* Left: company */}
         <div>
-          <div style={{ fontSize: '15px', fontWeight: 800, color: '#c41e3a', letterSpacing: '-0.01em' }}>
+          <div style={{ fontSize: '15px', fontWeight: 800, color: isClassic ? '#111827' : '#c41e3a', letterSpacing: '-0.01em' }}>
             {settings.companyName}
           </div>
           <div style={{ color: '#6b7280', fontSize: '10px', lineHeight: 1.5, marginTop: '2px', maxWidth: '280px' }}>
@@ -140,7 +169,7 @@ export function ChallanPrintPreview({
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '14px', fontWeight: 800, textTransform: 'uppercase',
                         letterSpacing: '0.08em', color: '#111827', marginBottom: '4px' }}>
-            Delivery Challan
+            {printTitle}
           </div>
           <table style={{ marginLeft: 'auto', borderCollapse: 'collapse', fontSize: '11px' }}>
             <tbody>
@@ -148,7 +177,7 @@ export function ChallanPrintPreview({
               <MetaRow label="Date"        value={fmtDate(date)} />
               <MetaRow label="Job No."     value={jobNumber} />
               {reference && <MetaRow label="Reference" value={reference} highlight />}
-              {totalWeight != null && (
+              {showWeight && (
                 <MetaRow label="Total Weight" value={`${totalWeight.toFixed(3)} kg`} />
               )}
             </tbody>
@@ -180,14 +209,14 @@ export function ChallanPrintPreview({
           <tr>
             <th style={{ ...TH, textAlign: 'center',  width: '28px'  }}>#</th>
             <th style={{ ...TH, textAlign: 'left'                    }}>Product (Sub-product)</th>
-            <th style={{ ...TH, textAlign: 'left'                    }}>Category</th>
+            {showCategory && <th style={{ ...TH, textAlign: 'left' }}>Category</th>}
             {items.some((i) => i.variantName) &&
               <th style={{ ...TH, textAlign: 'left'                  }}>Variant</th>}
             <th style={{ ...TH, textAlign: 'right', width: '70px'   }}>Pieces</th>
-            {totalWeight != null &&
+            {showWeight &&
               <th style={{ ...TH, textAlign: 'right', width: '80px' }}>Wt (kg)</th>}
-            <th style={{ ...TH, textAlign: 'right', width: '72px'   }}>Rate (₹)</th>
-            <th style={{ ...TH, textAlign: 'right', width: '82px'   }}>Amount (₹)</th>
+            {showRate && <th style={{ ...TH, textAlign: 'right', width: '72px' }}>Rate (₹)</th>}
+            {showAmount && <th style={{ ...TH, textAlign: 'right', width: '82px' }}>Amount (₹)</th>}
           </tr>
         </thead>
         <tbody>
@@ -195,26 +224,26 @@ export function ChallanPrintPreview({
             <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#fafafa' }}>
               <td style={{ ...TD, textAlign: 'center', color: '#9ca3af' }}>{i + 1}</td>
               <td style={{ ...TD, fontWeight: 600 }}>{item.productName}</td>
-              <td style={{ ...TD, color: '#6b7280' }}>{item.categoryName}</td>
+              {showCategory && <td style={{ ...TD, color: '#6b7280' }}>{item.categoryName}</td>}
               {items.some((it) => it.variantName) &&
                 <td style={{ ...TD, color: '#6b7280' }}>{item.variantName ?? '—'}</td>}
               <td style={{ ...TD, textAlign: 'right' }}>{item.quantity.toLocaleString('en-IN')}</td>
-              {totalWeight != null &&
+              {showWeight &&
                 <td style={{ ...TD, textAlign: 'right', color: '#6b7280' }}>
                   {item.weight != null ? item.weight.toFixed(3) : '—'}
                 </td>}
-              <td style={{ ...TD, textAlign: 'right', color: '#6b7280' }}>
+              {showRate && <td style={{ ...TD, textAlign: 'right', color: '#6b7280' }}>
                 {fmt(item.rate)}
-              </td>
-              <td style={{ ...TD, textAlign: 'right', fontWeight: 700 }}>
+              </td>}
+              {showAmount && <td style={{ ...TD, textAlign: 'right', fontWeight: 700 }}>
                 {fmt(item.amount)}
-              </td>
+              </td>}
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr style={{ background: '#f3f4f6' }}>
-            <td colSpan={items.some((i) => i.variantName) ? 4 : 3}
+            <td colSpan={totalLabelColumns}
                 style={{ ...TD, fontWeight: 800, fontSize: '10px',
                          textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Grand Total
@@ -222,14 +251,14 @@ export function ChallanPrintPreview({
             <td style={{ ...TD, textAlign: 'right', fontWeight: 800 }}>
               {totalPieces.toLocaleString('en-IN')} Pic
             </td>
-            {totalWeight != null &&
+            {showWeight &&
               <td style={{ ...TD, textAlign: 'right', fontWeight: 700 }}>
                 {totalWeight.toFixed(3)} kg
               </td>}
-            <td style={{ ...TD }} />
-            <td style={{ ...TD, textAlign: 'right', fontWeight: 800, color: '#c41e3a', fontSize: '12px' }}>
+            {showRate && <td style={{ ...TD }} />}
+            {showAmount && <td style={{ ...TD, textAlign: 'right', fontWeight: 800, color: '#c41e3a', fontSize: '12px' }}>
               {fmt(totalAmount)}
-            </td>
+            </td>}
           </tr>
         </tfoot>
       </table>
@@ -238,6 +267,13 @@ export function ChallanPrintPreview({
       {remarks && (
         <div style={{ marginBottom: '8px', fontSize: '10px', color: '#6b7280' }}>
           <strong style={{ color: '#374151' }}>Remarks:</strong> {remarks}
+        </div>
+      )}
+
+      {(settings.challanFooterText || settings.challanTerms) && (
+        <div style={{ borderTop: '1px solid #d1d5db', paddingTop: '7px', marginTop: '4px', color: '#374151', fontSize: '9px', lineHeight: 1.4 }}>
+          {settings.challanFooterText && <div style={{ fontWeight: 600, marginBottom: settings.challanTerms ? '3px' : 0 }}>{settings.challanFooterText}</div>}
+          {settings.challanTerms && <div><strong>Terms &amp; Conditions:</strong> {settings.challanTerms}</div>}
         </div>
       )}
 
@@ -323,7 +359,7 @@ export function buildChallanPrintData(
   vendor: Pick<Vendor, 'name' | 'contactPerson' | 'mobile' | 'gstNumber'> | null,
   products: Product[],
   categories: Category[],
-  settings: Pick<Settings, 'companyName' | 'address' | 'phone' | 'gstin'>,
+  settings: Pick<Settings, 'companyName' | 'address' | 'phone' | 'gstin' | 'challanHeaderLine1' | 'challanHeaderLine2' | 'challanPrintTitle' | 'challanFooterText' | 'challanTerms'>,
 ): ChallanPrintData {
   const lineItems: ChallanLineItem[] = dispatch.items.map((di) => {
     // Prefer jobWorkItemId match (unique); fall back to variantId for old records
@@ -378,6 +414,7 @@ export function buildChallanPrintData(
 export function printChallan(
   data: ChallanPrintData,
   orientation: PrintOrientation = 'vertical',
+  scale: PrintScale = 100,
 ): void {
   const { challanNumber, date, jobNumber, reference, process,
           vendor, transport, vehicleNumber, driver, remarks, items, settings } = data;
@@ -388,6 +425,14 @@ export function printChallan(
     ? items.reduce((s, i) => s + (i.weight ?? 0), 0)
     : null;
   const hasVariants = items.some((i) => i.variantName);
+  const printTitle = settings.challanPrintTitle?.trim() || 'Delivery Challan';
+  const isClassic = settings.challanPrintStyle !== 'modern';
+  const borderWidth = settings.challanBorderStyle === 'bold' ? '2px' : settings.challanBorderStyle === 'none' ? '0' : '1px';
+  const showCategory = settings.challanShowCategory !== false;
+  const showWeight = settings.challanShowWeight !== false && totalWeight != null;
+  const showRate = settings.challanShowRate !== false;
+  const showAmount = settings.challanShowAmount !== false;
+  const totalLabelColumns = 2 + (showCategory ? 1 : 0) + (hasVariants ? 1 : 0);
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -406,12 +451,12 @@ export function printChallan(
     <tr style="background:${i % 2 === 0 ? '#fff' : '#fafafa'}">
       <td style="text-align:center;color:#9ca3af">${i + 1}</td>
       <td style="font-weight:600">${esc(item.productName)}</td>
-      <td style="color:#6b7280">${esc(item.categoryName)}</td>
+      ${showCategory ? `<td style="color:#6b7280">${esc(item.categoryName)}</td>` : ''}
       ${hasVariants ? `<td style="color:#6b7280">${esc(item.variantName ?? '—')}</td>` : ''}
       <td style="text-align:right">${item.quantity.toLocaleString('en-IN')}</td>
-      ${totalWeight != null ? `<td style="text-align:right;color:#6b7280">${item.weight != null ? (item.weight as number).toFixed(3) : '—'}</td>` : ''}
-      <td style="text-align:right;color:#6b7280">${fmtN(item.rate)}</td>
-      <td style="text-align:right;font-weight:700">${fmtN(item.amount)}</td>
+      ${showWeight ? `<td style="text-align:right;color:#6b7280">${item.weight != null ? (item.weight as number).toFixed(3) : '—'}</td>` : ''}
+      ${showRate ? `<td style="text-align:right;color:#6b7280">${fmtN(item.rate)}</td>` : ''}
+      ${showAmount ? `<td style="text-align:right;font-weight:700">${fmtN(item.amount)}</td>` : ''}
     </tr>`).join('');
 
 
@@ -458,6 +503,7 @@ export function printChallan(
       font-size: ${orientation === 'vertical' ? '9.2pt' : '9pt'};
       background: #fff;
       overflow: visible;
+      border: ${isClassic && borderWidth !== '0' ? `${borderWidth} solid #111827` : '0'};
     }
     /* On screen, show it as a floating sheet. */
     @media screen {
@@ -467,7 +513,12 @@ export function printChallan(
     /* In print, the sheet fills exactly one page — no shadow, no clamp. */
     @media print {
       html, body { width: auto; background: #fff; }
-      .page { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+      .page {
+        width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none;
+        border: ${isClassic && borderWidth !== '0' ? `${borderWidth} solid #111827` : '0'};
+        transform: ${scale === 100 ? 'none' : `scale(${scale / 100})`};
+        transform-origin: top left;
+      }
     }
     /* Push the signature block to the bottom of the page */
     .spacer { flex: 1 1 auto; min-height: 8px; }
@@ -475,25 +526,29 @@ export function printChallan(
     .sigs, .header, .info-grid { page-break-inside: avoid; }
     tr { break-inside: avoid; page-break-inside: avoid; }
     /* Tables must fit the content width, never overflow it */
-    table { width: 100%; max-width: 100%; table-layout: fixed; }
+    table.items { width: 100%; max-width: 100%; table-layout: fixed; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
     td, th { overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
 
     .header {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 220px;
+      column-gap: 12px;
       align-items: flex-start;
-      border-bottom: 2.5px solid #c41e3a;
+      border-bottom: ${isClassic ? `${borderWidth} solid #111827` : '2.5px solid #c41e3a'};
       padding-bottom: 8px;
       margin-bottom: 10px;
     }
-    .company-name { font-size: 13pt; font-weight: 800; color: #c41e3a; }
+    .company-name { font-size: 13pt; font-weight: 800; color: ${isClassic ? '#111827' : '#c41e3a'}; }
     .company-sub  { font-size: 8pt;  color: #6b7280; line-height: 1.5; margin-top: 2px; }
+    .custom-header { text-align: center; font-size: 8.5pt; color: #374151; line-height: 1.35; margin-bottom: 5px; }
+    .custom-header-main { font-weight: 700; }
     .doc-title    { font-size: 12pt; font-weight: 800; text-transform: uppercase;
                     letter-spacing: .06em; text-align: right; margin-bottom: 4px; }
-    .meta-table   { margin-left: auto; border-collapse: collapse; font-size: 9pt; }
-    .meta-table td { padding: 1px 0 1px 8px; white-space: nowrap; }
+    .meta-table   { width: auto !important; max-width: none !important; table-layout: auto !important;
+                    margin-left: auto; border-collapse: collapse; font-size: 9pt; }
+    .meta-table td { padding: 1px 0 1px 8px; white-space: nowrap; overflow: visible; word-break: normal; }
     .meta-label   { color: #6b7280; padding-right: 6px !important; padding-left: 0 !important; }
     .meta-val     { font-weight: 600; }
     .meta-hi      { font-weight: 700; color: #c41e3a; }
@@ -514,6 +569,8 @@ export function printChallan(
       background: #f3f4f6; font-weight: 800; font-size: 8.5pt;
     }
     .remarks { font-size: 8.5pt; color: #6b7280; margin-bottom: 6px; }
+    .custom-footer { border-top: 1px solid #d1d5db; padding-top: 5px; margin-top: 4px; color: #374151; font-size: 8pt; line-height: 1.4; }
+    .custom-footer-note { font-weight: 600; margin-bottom: 2px; }
     .sigs     { display: flex; justify-content: space-between; margin-top: 10px; }
     .sig-box  { text-align: center; min-width: 140px; }
     .sig-line { height: 28px; }
@@ -524,6 +581,11 @@ export function printChallan(
 </head>
 <body>
  <div class="page">
+  ${(settings.challanHeaderLine1 || settings.challanHeaderLine2) ? `
+  <div class="custom-header">
+    ${settings.challanHeaderLine1 ? `<div class="custom-header-main">${esc(settings.challanHeaderLine1)}</div>` : ''}
+    ${settings.challanHeaderLine2 ? `<div>${esc(settings.challanHeaderLine2)}</div>` : ''}
+  </div>` : ''}
   <!-- HEADER -->
   <div class="header">
     <div>
@@ -532,13 +594,13 @@ export function printChallan(
       <div class="company-sub">Ph: ${esc(settings.phone)} &nbsp;|&nbsp; GST: ${esc(settings.gstin)}</div>
     </div>
     <div>
-      <div class="doc-title">Delivery Challan</div>
+      <div class="doc-title">${esc(printTitle)}</div>
       <table class="meta-table">
         <tr><td class="meta-label">Challan No.</td><td class="meta-hi">${esc(challanNumber)}</td></tr>
         <tr><td class="meta-label">Date</td><td class="meta-val">${fmtD(date)}</td></tr>
         <tr><td class="meta-label">Job No.</td><td class="meta-val">${esc(jobNumber)}</td></tr>
         ${reference ? `<tr><td class="meta-label">Reference</td><td class="meta-hi">${esc(reference)}</td></tr>` : ''}
-        ${totalWeight != null ? `<tr><td class="meta-label">Total Weight</td><td class="meta-val">${totalWeight.toFixed(3)} kg</td></tr>` : ''}
+        ${showWeight ? `<tr><td class="meta-label">Total Weight</td><td class="meta-val">${totalWeight!.toFixed(3)} kg</td></tr>` : ''}
       </table>
     </div>
   </div>
@@ -566,28 +628,33 @@ export function printChallan(
       <tr>
         <th style="text-align:center;width:24px">#</th>
         <th style="text-align:left">Product</th>
-        <th style="text-align:left">Category</th>
+        ${showCategory ? '<th style="text-align:left">Category</th>' : ''}
         ${hasVariants ? '<th style="text-align:left">Variant</th>' : ''}
         <th style="text-align:right;width:64px">Pieces</th>
-        ${totalWeight != null ? '<th style="text-align:right;width:72px">Wt (kg)</th>' : ''}
-        <th style="text-align:right;width:68px">Rate (₹)</th>
-        <th style="text-align:right;width:78px">Amount (₹)</th>
+        ${showWeight ? '<th style="text-align:right;width:72px">Wt (kg)</th>' : ''}
+        ${showRate ? '<th style="text-align:right;width:68px">Rate (₹)</th>' : ''}
+        ${showAmount ? '<th style="text-align:right;width:78px">Amount (₹)</th>' : ''}
       </tr>
     </thead>
     <tbody>${itemRows}</tbody>
     <tfoot>
       <tr>
-        <td colspan="${hasVariants ? 4 : 3}" style="text-transform:uppercase;letter-spacing:.04em">Grand Total</td>
+        <td colspan="${totalLabelColumns}" style="text-transform:uppercase;letter-spacing:.04em">Grand Total</td>
         <td style="text-align:right">${totalPieces.toLocaleString('en-IN')} Pic</td>
-        ${totalWeight != null ? `<td style="text-align:right">${totalWeight.toFixed(3)} kg</td>` : ''}
-        <td></td>
-        <td style="text-align:right;color:#c41e3a;font-size:10pt">${fmtN(totalAmount)}</td>
+        ${showWeight ? `<td style="text-align:right">${totalWeight!.toFixed(3)} kg</td>` : ''}
+        ${showRate ? '<td></td>' : ''}
+        ${showAmount ? `<td style="text-align:right;color:#c41e3a;font-size:10pt">${fmtN(totalAmount)}</td>` : ''}
       </tr>
     </tfoot>
   </table>
 
   <!-- REMARKS -->
   ${remarks ? `<div class="remarks"><strong style="color:#374151">Remarks:</strong> ${esc(remarks)}</div>` : ''}
+  ${(settings.challanFooterText || settings.challanTerms) ? `
+  <div class="custom-footer">
+    ${settings.challanFooterText ? `<div class="custom-footer-note">${esc(settings.challanFooterText)}</div>` : ''}
+    ${settings.challanTerms ? `<div><strong>Terms &amp; Conditions:</strong> ${esc(settings.challanTerms)}</div>` : ''}
+  </div>` : ''}
 
   <!-- Push signatures to the bottom of the single page -->
   <div class="spacer"></div>
@@ -639,10 +706,11 @@ export function printChallan(
   const doPrint = () => {
     if (printed) return;
     printed = true;
+    // Register before opening the dialog: some print drivers complete the
+    // print cycle immediately after the dialog is dismissed.
+    win.onafterprint = () => win.close();
     win.focus();
     win.print();
-    // Close after the print dialog dismisses (Chrome/Edge; Firefox keeps it open)
-    win.onafterprint = () => win.close();
   };
   win.onload = doPrint;
   // Fallback in case onload already fired

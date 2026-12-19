@@ -20,7 +20,7 @@ import { useEscapeBack } from '../hooks/useEscapeBack';
 import { sortByDateDesc } from '../lib/sorting';
 import { PriorityBadge } from '../components/ui/PriorityBadge';
 import { formatDocumentNumber, getDocumentSerial } from '../lib/documentNumbering';
-import { buildChallanPrintData, ChallanPrintPreview, printChallan, type PrintOrientation } from '../components/ui/ChallanPrint';
+import { buildChallanPrintData, ChallanPrintPreview, PRINT_SCALE_OPTIONS, printChallan, type PrintOrientation, type PrintScale } from '../components/ui/ChallanPrint';
 import type { DispatchRecord } from '../types';
 
 const TIMELINE_STEPS = ['Job Created', 'Material Dispatched', 'Vendor Processing', 'Partial Receipt', 'QC', 'Completed'];
@@ -49,6 +49,7 @@ export function JobWorkDetailPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteBlockReasons, setDeleteBlockReasons] = useState<string[]>([]);
   const [challanOrientation, setChallanOrientation] = useState<PrintOrientation>('vertical');
+  const [challanPrintScale, setChallanPrintScale] = useState<PrintScale>(100);
   const [challanToDelete, setChallanToDelete] = useState<DispatchRecord | null>(null);
   const [paymentForm, setPaymentForm] = useState({
     paymentType: 'Advance' as 'Advance' | 'Running' | 'Final' | 'Balance',
@@ -279,7 +280,18 @@ export function JobWorkDetailPage() {
                           Vertical
                         </button>
                       </div>
-                      <Button variant="outline" onClick={() => printChallan(printData, challanOrientation)}>
+                      <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                        Scale
+                        <select
+                          value={challanPrintScale}
+                          onChange={(e) => setChallanPrintScale(Number(e.target.value) as PrintScale)}
+                          className="rounded-lg border border-border bg-white px-2 py-1.5 text-xs text-charcoal focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                          aria-label="A5 print scale"
+                        >
+                          {PRINT_SCALE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                        </select>
+                      </label>
+                      <Button variant="outline" onClick={() => printChallan(printData, challanOrientation, challanPrintScale)}>
                         <Printer size={14} /> Print A5
                       </Button>
                       <Button
@@ -297,7 +309,7 @@ export function JobWorkDetailPage() {
                   {/* Inline print-preview of the challan */}
                   <div className="bg-gray-100 p-4 overflow-x-auto flex justify-center">
                     <div className="shadow-lg ring-1 ring-black/10 bg-white">
-                      <ChallanPrintPreview data={printData} orientation={challanOrientation} />
+                      <ChallanPrintPreview data={printData} orientation={challanOrientation} scale={challanPrintScale} />
                     </div>
                   </div>
                 </Card>

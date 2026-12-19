@@ -11,6 +11,7 @@ import { useAppStore } from '../store/useAppStore';
 import { sortByDateDesc } from '../lib/sorting';
 import { priorityRowClass, PriorityBadge } from '../components/ui/PriorityBadge';
 import { useListPointerNavigation } from '../hooks/useListPointerNavigation';
+import { getItemPendingQuantity, getJobGoodReceivedQuantity, getJobPendingQuantity, getJobSentQuantity } from '../lib/jobWorkMath';
 
 // Tab index map for the Receipt form
 const T = {
@@ -100,7 +101,7 @@ export function ReceivePage() {
     if (j) {
       const prefill: Record<string, string> = {};
       j.items.forEach((item) => {
-        const pending = Math.max(0, item.sentQuantity - item.receivedQuantity);
+        const pending = getItemPendingQuantity(item);
         if (pending > 0) prefill[item.id] = '0';
       });
       setReceiveQty(prefill);
@@ -172,7 +173,7 @@ export function ReceivePage() {
     const invalid = items.find((i) => {
       const ji = job.items.find((ji) => ji.id === i.jobWorkItemId);
       if (!ji) return false;
-      const pending = ji.sentQuantity - ji.receivedQuantity - ji.rejectedQuantity - ji.lossQuantity;
+      const pending = getItemPendingQuantity(ji);
       return i.received > pending;
     });
 
@@ -345,7 +346,7 @@ export function ReceivePage() {
                     let firstActiveAssigned = false;
                     return job.items.map((item) => {
                     const prod    = products.find((p) => p.id === item.productId);
-                    const pending = Math.max(0, item.sentQuantity - item.receivedQuantity);
+                    const pending = getItemPendingQuantity(item);
                     const val     = receiveQty[item.id] ?? (pending > 0 ? '0' : '');
                     const numVal  = Number(val) || 0;
                     const isOver  = numVal > pending;
@@ -408,13 +409,13 @@ export function ReceivePage() {
                       Total ({job.items.length} item{job.items.length !== 1 ? 's' : ''})
                     </th>
                     <th className="text-left px-4 py-3 text-sm font-bold text-charcoal">
-                      {job.items.reduce((s, i) => s + i.sentQuantity, 0).toLocaleString('en-IN')}
+                      {getJobSentQuantity(job).toLocaleString('en-IN')}
                     </th>
                     <th className="text-left px-4 py-3 text-sm font-bold text-success">
-                      {job.items.reduce((s, i) => s + i.receivedQuantity, 0).toLocaleString('en-IN')}
+                      {getJobGoodReceivedQuantity(job).toLocaleString('en-IN')}
                     </th>
                     <th className="text-left px-4 py-3 text-sm font-bold text-orange-600">
-                      {job.items.reduce((s, i) => s + Math.max(0, i.sentQuantity - i.receivedQuantity), 0).toLocaleString('en-IN')}
+                      {getJobPendingQuantity(job).toLocaleString('en-IN')}
                     </th>
                     <th className="text-left px-4 py-3">
                       <span className="inline-block w-28 px-2.5 py-1.5 rounded-lg text-sm text-center font-bold text-brand bg-white border border-brand/40">

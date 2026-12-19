@@ -6,7 +6,8 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, PageHeader } from '../components/ui/Card';
-import { Input, Textarea } from '../components/ui/Input';
+import { Input, Select, Textarea } from '../components/ui/Input';
+import type { Settings } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { exportToExcel, importFromExcel } from '../api/excelBackup';
 import { downloadSnapshot, restoreSnapshot } from '../api/fullBackup';
@@ -208,9 +209,27 @@ export function SettingsPage() {
         { name: 'paymentReceiptPrefix', label: 'Payment Receipt Prefix', type: 'text' },
       ],
     },
+    {
+      title: 'Challan Print Layout',
+      fields: [
+        { name: 'challanPrintTitle', label: 'Print Title', type: 'text' },
+        { name: 'challanHeaderLine1', label: 'Header Line 1', type: 'text' },
+        { name: 'challanHeaderLine2', label: 'Header Line 2', type: 'text' },
+        { name: 'challanFooterText', label: 'Footer Note', type: 'textarea' },
+        { name: 'challanTerms', label: 'Terms & Conditions', type: 'textarea' },
+      ],
+    },
   ], []);
 
   const handleChange = (key: keyof typeof formState, value: string) => {
+    setFormState((prev) => ({ ...prev, [key]: value }));
+    setIsDirty(true);
+  };
+
+  const handlePrintLayoutChange = (
+    key: 'challanPrintStyle' | 'challanBorderStyle' | 'challanShowCategory' | 'challanShowWeight' | 'challanShowRate' | 'challanShowAmount',
+    value: Settings[typeof key],
+  ) => {
     setFormState((prev) => ({ ...prev, [key]: value }));
     setIsDirty(true);
   };
@@ -722,7 +741,7 @@ export function SettingsPage() {
             <CardHeader title={group.title} />
             <div className="grid gap-4 md:grid-cols-2 mt-4">
               {group.fields.map((field) => {
-                const value = formState[field.name as keyof typeof formState] as string;
+                const value = (formState[field.name as keyof typeof formState] as string | undefined) ?? '';
                 return field.type === 'textarea' ? (
                   <Textarea
                     key={field.name}
@@ -742,6 +761,46 @@ export function SettingsPage() {
             </div>
           </Card>
         ))}
+
+        <Card className="p-6">
+          <CardHeader title="A5 Challan Format Designer" />
+          <p className="mt-1 text-sm text-muted">Choose the print style, border weight, and which existing data columns should be printed.</p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <Select
+              label="Format Style"
+              value={formState.challanPrintStyle ?? 'classic'}
+              onChange={(e) => handlePrintLayoutChange('challanPrintStyle', e.target.value as 'modern' | 'classic')}
+              options={[{ value: 'classic', label: 'Classic boxed (Miracle-style)' }, { value: 'modern', label: 'Modern' }]}
+            />
+            <Select
+              label="Border Weight"
+              value={formState.challanBorderStyle ?? 'thin'}
+              onChange={(e) => handlePrintLayoutChange('challanBorderStyle', e.target.value as 'none' | 'thin' | 'bold')}
+              options={[{ value: 'none', label: 'No outer border' }, { value: 'thin', label: 'Thin border' }, { value: 'bold', label: 'Bold border' }]}
+            />
+          </div>
+          <fieldset className="mt-5">
+            <legend className="text-sm font-medium text-charcoal">Print columns</legend>
+            <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+              {[
+                ['challanShowCategory', 'Category'],
+                ['challanShowWeight', 'Weight'],
+                ['challanShowRate', 'Rate'],
+                ['challanShowAmount', 'Amount'],
+              ].map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2 text-sm text-charcoal">
+                  <input
+                    type="checkbox"
+                    checked={formState[key as keyof Settings] !== false}
+                    onChange={(e) => handlePrintLayoutChange(key as 'challanShowCategory' | 'challanShowWeight' | 'challanShowRate' | 'challanShowAmount', e.target.checked)}
+                    className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </Card>
 
         <div className="flex justify-end gap-3">
           <Button variant="outline" onClick={() => { setFormState(settings); setIsDirty(false); }} disabled={!isDirty}>

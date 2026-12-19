@@ -15,6 +15,7 @@ import type { Vendor } from '../types';
 import { useNewItemShortcut } from '../hooks/useNewItemShortcut';
 import { sortByDateDesc } from '../lib/sorting';
 import { useListPointerNavigation } from '../hooks/useListPointerNavigation';
+import { jobOwedAmount } from '../lib/vendorAccounting';
 
 // â”€â”€â”€ Blank form state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const blankForm = {
@@ -186,7 +187,13 @@ export function VendorsPage() {
               {sortedVendors.map((v) => {
                 const jobs        = jobWorks.filter((j) => j.vendorId === v.id && !['Completed', 'Cancelled'].includes(j.status));
                 const pending     = jobWorks.filter((j) => j.vendorId === v.id).reduce((s, j) => s + getJobPendingTotal(j), 0);
-                const outstanding = payments.filter((p) => p.vendorId === v.id).reduce((s, p) => s + (p.amount - p.paid), 0);
+                const owed = jobWorks
+                  .filter((j) => j.vendorId === v.id)
+                  .reduce((sum, job) => sum + jobOwedAmount(job), 0);
+                const paid = payments
+                  .filter((p) => p.vendorId === v.id)
+                  .reduce((sum, payment) => sum + payment.paid, 0);
+                const outstanding = Math.max(0, owed - paid);
                 const isEditing   = typeof mode === 'object' && 'edit' in mode && mode.edit.id === v.id;
                 return (
                   <tr key={v.id} data-vendor-row="true" tabIndex={activeRowIndex === sortedVendors.indexOf(v) ? 0 : -1} className={`border-b border-border hover:bg-surface/50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand/50 ${isEditing ? 'bg-brand/5' : ''} ${activeRowIndex === sortedVendors.indexOf(v) ? 'ring-2 ring-inset ring-brand/50' : ''}`}>

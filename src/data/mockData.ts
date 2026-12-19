@@ -10,6 +10,12 @@ import type {
   User,
   Vendor,
 } from '../types';
+import {
+  getJobGoodReceivedQuantity,
+  getJobPendingQuantity,
+  getJobRejectedOrLostQuantity,
+  getJobSentQuantity,
+} from '../lib/jobWorkMath';
 
 export const USERS: User[] = [
   { id: 'u1', name: 'Yash Patel', email: 'yash@shreenathji.com', password: 'admin123' },
@@ -267,22 +273,19 @@ export function getCategoryById(id: string) {
 }
 
 export function getJobSentTotal(job: JobWork) {
-  return job.items.reduce((s, i) => s + i.sentQuantity, 0);
+  return getJobSentQuantity(job);
 }
 
 export function getJobReceivedTotal(job: JobWork) {
-  return job.items.reduce((s, i) => s + i.receivedQuantity, 0);
+  return getJobGoodReceivedQuantity(job);
 }
 
 export function getJobRejectedTotal(job: JobWork) {
-  return job.items.reduce((s, i) => s + i.rejectedQuantity + i.lossQuantity, 0);
+  return getJobRejectedOrLostQuantity(job);
 }
 
 export function getJobPendingTotal(job: JobWork) {
-  return job.items.reduce(
-    (s, i) => s + Math.max(0, i.sentQuantity - i.receivedQuantity - i.rejectedQuantity - i.lossQuantity),
-    0,
-  );
+  return getJobPendingQuantity(job);
 }
 
 export function formatQty(qty: number, unit: string) {

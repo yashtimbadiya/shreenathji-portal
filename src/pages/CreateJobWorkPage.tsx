@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { Breadcrumb, Card, PageHeader } from '../components/ui/Card';
-import { buildChallanPrintData, CHALLAN_PRINT_CSS, ChallanPrintPreview, printChallan, type PrintOrientation } from '../components/ui/ChallanPrint';
+import { buildChallanPrintData, CHALLAN_PRINT_CSS, ChallanPrintPreview, PRINT_SCALE_OPTIONS, printChallan, type PrintOrientation, type PrintScale } from '../components/ui/ChallanPrint';
 import { focusNextInForm, Input, SearchableSelect, Select } from '../components/ui/Input';
 import { useAppStore } from '../store/useAppStore';
 import { useEscapeBack } from '../hooks/useEscapeBack';
@@ -91,6 +91,7 @@ function PrintChallanDialog({
   const categories = useAppStore((s) => s.categories);
   const settings   = useAppStore((s) => s.settings);
   const [orientation, setOrientation] = useState<PrintOrientation>('vertical');
+  const [printScale, setPrintScale] = useState<PrintScale>(100);
 
   const printBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -121,7 +122,7 @@ function PrintChallanDialog({
 
   const printData = buildChallanPrintData(dispatch, job, vendor, products, categories, settings);
 
-  const handlePrint  = () => printChallan(printData, orientation);
+  const handlePrint  = () => printChallan(printData, orientation, printScale);
   const handleViewChallan = () => navigate(`/challans/${challanId}`);
 
   useEffect(() => {
@@ -133,7 +134,7 @@ function PrintChallanDialog({
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [orientation, printData]);
+  }, [orientation, printData, printScale]);
 
   return (
     <>
@@ -184,6 +185,17 @@ function PrintChallanDialog({
                 Vertical
               </button>
             </div>
+            <label className="flex items-center gap-2 text-xs font-medium text-muted">
+              Scale
+              <select
+                value={printScale}
+                onChange={(e) => setPrintScale(Number(e.target.value) as PrintScale)}
+                className="rounded-lg border border-border bg-white px-2 py-2 text-xs text-charcoal focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                aria-label="A5 print scale"
+              >
+                {PRINT_SCALE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
             <button
               ref={printBtnRef}
               type="button"
@@ -215,7 +227,7 @@ function PrintChallanDialog({
             </div>
 
             {/* The actual A5 content — also the print target */}
-            <ChallanPrintPreview data={printData} orientation={orientation} />
+            <ChallanPrintPreview data={printData} orientation={orientation} scale={printScale} />
           </div>
         </div>
 

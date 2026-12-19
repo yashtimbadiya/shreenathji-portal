@@ -54,6 +54,7 @@ import {
 import { portalDb } from '../api/supabaseClient';
 import { scheduleBackup } from '../api/autoBackup';
 import { formatDocumentNumber, getDocumentSerial } from '../lib/documentNumbering';
+import { getJobPendingQuantity, getJobSentQuantity } from '../lib/jobWorkMath';
 
 import type {
   ActivityLog,
@@ -244,22 +245,32 @@ const DEFAULT_SETTINGS: Settings = {
   receiptPrefix: 'RC-YYYY-#####',
   invoicePrefix: 'INV-YYYY-#####',
   paymentReceiptPrefix: 'PR-YYYY-#####',
+  challanHeaderLine1: '',
+  challanHeaderLine2: '',
+  challanPrintTitle: 'Delivery Challan',
+  challanFooterText: '',
+  challanTerms: '',
+  challanPrintStyle: 'classic',
+  challanBorderStyle: 'thin',
+  challanShowCategory: true,
+  challanShowWeight: true,
+  challanShowRate: true,
+  challanShowAmount: true,
 };
 
 function computeJobStatus(job: JobWork): JobWork['status'] {
   if (job.status === 'Draft' || job.status === 'Cancelled') return job.status;
-  const sent = job.items.reduce((s, i) => s + i.sentQuantity, 0);
-  const received = job.items.reduce((s, i) => s + i.receivedQuantity + i.rejectedQuantity + i.lossQuantity, 0);
-  const pending = sent - received;
+  const sent = getJobSentQuantity(job);
+  const pending = getJobPendingQuantity(job);
   const today = new Date().toISOString().slice(0, 10);
   if (sent === 0) return 'Draft';
   if (pending <= 0 && sent > 0) return 'Completed';
-  if (received > 0 && pending > 0) {
+  if (sent > pending && pending > 0) {
     if (job.expectedReturnDate < today) return 'Overdue';
     return 'Partial';
   }
   if (job.expectedReturnDate < today && pending > 0) return 'Overdue';
-  if (received === 0 && sent > 0) return job.status === 'Processing' ? 'Processing' : 'Sent';
+  if (pending === sent && sent > 0) return job.status === 'Processing' ? 'Processing' : 'Sent';
   return job.status;
 }
 

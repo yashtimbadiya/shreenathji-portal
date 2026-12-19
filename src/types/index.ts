@@ -34,6 +34,22 @@ export interface Settings {
   invoicePrefix: string;
   /** Vendor payment receipt prefix, e.g. PR-YYYY-##### */
   paymentReceiptPrefix: string;
+  /** Optional lines printed above the challan header (Miracle-style format). */
+  challanHeaderLine1?: string;
+  challanHeaderLine2?: string;
+  /** Replaces the default “Delivery Challan” heading when set. */
+  challanPrintTitle?: string;
+  /** Optional note printed directly above the signature area. */
+  challanFooterText?: string;
+  /** Optional terms printed at the bottom of every challan. */
+  challanTerms?: string;
+  /** A5 challan visual format and the data columns included in it. */
+  challanPrintStyle?: 'modern' | 'classic';
+  challanBorderStyle?: 'none' | 'thin' | 'bold';
+  challanShowCategory?: boolean;
+  challanShowWeight?: boolean;
+  challanShowRate?: boolean;
+  challanShowAmount?: boolean;
   /** Optional production rate card (per-meter by pick range + per-kg rates) */
   rateCard?: RateCard;
 }

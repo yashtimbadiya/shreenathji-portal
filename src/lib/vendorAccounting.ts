@@ -10,10 +10,11 @@
  */
 
 import type { JobWork, Payment } from '../types';
+import { getJobReceivedValue } from './jobWorkMath';
 
 /** Amount owed to the vendor for one job = Σ(receivedQuantity × rate). */
 export function jobOwedAmount(job: JobWork): number {
-  return job.items.reduce((sum, i) => sum + i.receivedQuantity * (i.rate ?? 0), 0);
+  return getJobReceivedValue(job);
 }
 
 /** "YYYY-MM" for an ISO date string. */
