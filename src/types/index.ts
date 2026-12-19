@@ -234,7 +234,16 @@ export interface DispatchRecord {
   driver: string;
   transport: string;
   remarks?: string;
-  items: { jobWorkItemId?: string; variantId: string; quantity: number; weight?: number }[];
+  items: {
+    jobWorkItemId?: string;
+    variantId: string;
+    quantity: number;
+    weight?: number;
+    /** Immutable document labels captured when the challan is issued. */
+    productName?: string;
+    categoryName?: string;
+    variantName?: string;
+  }[];
   createdBy: string;
 }
 

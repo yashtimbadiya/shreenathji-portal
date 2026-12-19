@@ -355,7 +355,7 @@ function ReferenceForm({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-surface border-b border-border">
-                    {['#', 'Product', 'Subproduct', 'Variant', 'Pieces', ''].map((h) => (
+                    {['#', 'Product', 'Subproduct', 'Variant', 'Pieces', 'Actions'].map((h) => (
                       <th key={h} className="text-left px-3 py-2.5 text-xs font-semibold text-muted uppercase">{h}</th>
                     ))}
                   </tr>
@@ -374,8 +374,9 @@ function ReferenceForm({
                         <td className="px-3 py-2.5 font-semibold">{item.pieces.toLocaleString('en-IN')}</td>
                         <td className="px-3 py-2.5 text-right">
                           <button type="button" onClick={() => removeDraftItem(idx)}
-                            className="text-muted hover:text-red-500 transition-colors" title="Remove">
-                            <Trash2 size={14} />
+                            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
+                            title={`Delete ${prod?.name ?? 'subproduct'} from this reference`}>
+                            <Trash2 size={13} /> Delete
                           </button>
                         </td>
                       </tr>
@@ -545,6 +546,10 @@ export function EditReferencePage() {
   const [searchParams]  = useSearchParams();
   const references      = useAppStore((s) => s.references);
   const updateReference = useAppStore((s) => s.updateReference);
+  const deleteReference = useAppStore((s) => s.deleteReference);
+  const checkConstraints = useAppStore((s) => s.checkReferenceDeleteConstraints);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteReasons, setDeleteReasons] = useState<string[]>([]);
 
   const returnTo = searchParams.get('returnTo') ?? '/references';
   const ref      = references.find((r) => r.id === id);
@@ -584,8 +589,22 @@ export function EditReferencePage() {
     navigate(returnTo);
   };
 
+  const handleDelete = () => {
+    const reasons = checkConstraints(ref.id);
+    if (reasons.length > 0) {
+      setDeleteReasons(reasons);
+      return;
+    }
+    setConfirmDelete(true);
+  };
+
   return (
     <div>
+      <div className="mb-4 flex justify-end max-w-3xl">
+        <Button variant="danger" onClick={handleDelete}>
+          <Trash2 size={16} /> Delete Reference
+        </Button>
+      </div>
       <PageHeader title={`Edit Reference — ${ref.referenceNumber}`} />
       <Card className="p-6 max-w-3xl">
         <ReferenceForm
@@ -600,6 +619,25 @@ export function EditReferencePage() {
           returnPath={selfPath}
         />
       </Card>
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          deleteReference(ref.id);
+          navigate('/references');
+        }}
+        title="Delete Reference"
+        message={`Delete reference "${ref.referenceNumber}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        danger
+      />
+      <BlockedDeleteDialog
+        open={deleteReasons.length > 0}
+        onClose={() => setDeleteReasons([])}
+        title="Cannot Delete Reference"
+        entityName={ref.referenceNumber}
+        reasons={deleteReasons}
+      />
     </div>
   );
 }

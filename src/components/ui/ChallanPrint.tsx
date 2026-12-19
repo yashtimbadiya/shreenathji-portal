@@ -350,7 +350,15 @@ export function buildChallanPrintData(
     vehicleNumber?: string;
     driver?: string;
     remarks?: string;
-    items: { jobWorkItemId?: string; variantId: string; quantity: number; weight?: number }[];
+    items: {
+      jobWorkItemId?: string;
+      variantId: string;
+      quantity: number;
+      weight?: number;
+      productName?: string;
+      categoryName?: string;
+      variantName?: string;
+    }[];
   },
   job: {
     jobNumber: string;
@@ -398,9 +406,9 @@ export function buildChallanPrintData(
     if (legacyWeight != null) legacyWeightAssigned += legacyWeight;
 
     return {
-      productName:  product?.name   ?? '—',
-      categoryName: category?.name  ?? '—',
-      variantName:  variant?.name,
+      productName:  di.productName  ?? product?.name   ?? '—',
+      categoryName: di.categoryName ?? category?.name  ?? '—',
+      variantName:  di.variantName  ?? variant?.name,
       quantity:     di.quantity,
       weight:       di.weight ?? jobItem?.weight ?? legacyWeight ?? null,
       rate,

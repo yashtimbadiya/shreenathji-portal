@@ -288,6 +288,44 @@ function normalizeProductUnits(products: Product[] = []): Product[] {
   }));
 }
 
+/**
+ * Backfills immutable document labels for challans created before label
+ * snapshots were introduced. Existing snapshots are never overwritten.
+ */
+function freezeDispatchLabels(
+  dispatches: DispatchRecord[],
+  jobWorks: JobWork[],
+  products: Product[],
+  categories: Category[],
+): DispatchRecord[] {
+  return dispatches.map((dispatch) => {
+    const job = jobWorks.find((item) => item.id === dispatch.jobWorkId);
+    let changed = false;
+    const items = dispatch.items.map((dispatchItem) => {
+      if (dispatchItem.productName && dispatchItem.categoryName && dispatchItem.variantName !== undefined) {
+        return dispatchItem;
+      }
+      const jobItem = job?.items.find((item) =>
+        (dispatchItem.jobWorkItemId && dispatchItem.jobWorkItemId === item.id) ||
+        (!dispatchItem.jobWorkItemId && dispatchItem.variantId === item.variantId),
+      );
+      const product = jobItem
+        ? products.find((item) => item.id === jobItem.productId)
+        : products.find((item) => item.variants.some((variant) => variant.id === dispatchItem.variantId));
+      const category = product ? categories.find((item) => item.id === product.categoryId) : undefined;
+      const variant = product?.variants.find((item) => item.id === dispatchItem.variantId);
+      changed = true;
+      return {
+        ...dispatchItem,
+        productName: dispatchItem.productName ?? product?.name ?? '—',
+        categoryName: dispatchItem.categoryName ?? category?.name ?? '—',
+        variantName: dispatchItem.variantName ?? variant?.name ?? '—',
+      };
+    });
+    return changed ? { ...dispatch, items } : dispatch;
+  });
+}
+
 const BOOTSTRAP_STATE = {
   users: USERS,
   categories: [] as Category[],
@@ -796,6 +834,12 @@ export const useAppStore = create<AppState>()(
               ? receipt
               : { ...receipt, receiptNumber: formatDocumentNumber(thisSettings.receiptPrefix, index + 1) },
           );
+          const frozenDispatches = freezeDispatchLabels(
+            loadedDispatches,
+            loadedJobWorks,
+            loadedProducts,
+            loadedCategories,
+          );
 
           const maxJobCounter = loadedJobWorks.reduce((max, j) => {
             const num = getDocumentSerial(j.jobNumber, thisSettings.jobWorkPrefix) ?? 0;
@@ -820,7 +864,7 @@ export const useAppStore = create<AppState>()(
             jobWorks: loadedJobWorks,
             vendors: loadedVendors,
             receipts: shouldSeedDemoData ? loadedReceipts : normalizedReceipts,
-            dispatches: loadedDispatches,
+            dispatches: frozenDispatches,
             payments: loadedPayments,
             activityLogs: loadedActivityLogs,
             stockTransactions: shouldSeedDemoData ? STOCK_TRANSACTIONS : stockTransactions ?? [],
@@ -839,6 +883,9 @@ export const useAppStore = create<AppState>()(
           normalizedReceipts
             .filter((_, index) => !receipts?.[index]?.receiptNumber)
             .forEach((receipt) => void saveReceipt(receipt));
+          frozenDispatches
+            .filter((dispatch, index) => dispatch !== loadedDispatches[index])
+            .forEach((dispatch) => void saveDispatch(dispatch));
 
           // ── Seed default shared variants if none exist yet (first-time setup)
           if ((sharedVariants ?? []).length === 0) {
@@ -1041,6 +1088,27 @@ export const useAppStore = create<AppState>()(
           ...data,
           id: generateId('d'),
           challanNumber,
+          // Freeze document descriptions now. Later master-data edits must not
+          // rewrite a challan that was already issued.
+          items: data.items.map((dispatchItem) => {
+            const jobItem = sourceJob?.items.find((item) =>
+              (dispatchItem.jobWorkItemId && dispatchItem.jobWorkItemId === item.id) ||
+              (!dispatchItem.jobWorkItemId && dispatchItem.variantId === item.variantId),
+            );
+            const product = jobItem
+              ? get().products.find((item) => item.id === jobItem.productId)
+              : get().products.find((item) => item.variants.some((variant) => variant.id === dispatchItem.variantId));
+            const category = product
+              ? get().categories.find((item) => item.id === product.categoryId)
+              : undefined;
+            const variant = product?.variants.find((item) => item.id === dispatchItem.variantId);
+            return {
+              ...dispatchItem,
+              productName: product?.name ?? '—',
+              categoryName: category?.name ?? '—',
+              variantName: variant?.name ?? '—',
+            };
+          }),
         };
 
         set((s) => {
