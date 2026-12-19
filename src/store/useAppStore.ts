@@ -51,7 +51,7 @@ import {
   createReceipt as createReceiptRecord,
   saveVendor,
 } from '../api/supabaseSync';
-import { portalDb } from '../api/supabaseClient';
+import { LOCAL_DATA_CLEARED_KEY, portalDb } from '../api/supabaseClient';
 import { scheduleBackup } from '../api/autoBackup';
 import { formatDocumentNumber, getDocumentSerial } from '../lib/documentNumbering';
 import { getJobPendingQuantity, getJobSentQuantity } from '../lib/jobWorkMath';
@@ -799,6 +799,7 @@ export const useAppStore = create<AppState>()(
           const currentYear = new Date().getFullYear();
           const thisSettings = get().settings;
           const shouldSeedDemoData =
+            !localStorage.getItem(LOCAL_DATA_CLEARED_KEY) &&
             categories.length === 0 &&
             products.length === 0 &&
             jobWorks.length === 0 &&

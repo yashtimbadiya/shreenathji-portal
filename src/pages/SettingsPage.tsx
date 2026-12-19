@@ -7,8 +7,10 @@ import {
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, PageHeader } from '../components/ui/Card';
 import { Input, Select, Textarea } from '../components/ui/Input';
+import { Modal } from '../components/ui/Modal';
 import type { Settings } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import { clearLocalDatabase, markLocalDataPresent } from '../api/supabaseClient';
 import { exportToExcel, importFromExcel } from '../api/excelBackup';
 import { downloadSnapshot, restoreSnapshot } from '../api/fullBackup';
 import {
@@ -25,6 +27,8 @@ import {
   BACKUP_EVENT,
   type BackupHistoryEntry,
 } from '../api/autoBackup';
+
+const CLEAR_ALL_DATA_PASSWORD = 'SHREEnathuji@3996';
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
 function fmtTime(iso: string | null | undefined): string {
@@ -46,10 +50,15 @@ export function SettingsPage() {
   const settings         = useAppStore((s) => s.settings);
   const updateSettings   = useAppStore((s) => s.updateSettings);
   const loadLocalData    = useAppStore((s) => s.loadLocalData);
+  const resetStore       = useAppStore((s) => s.resetStore);
   const connectionStatus = useAppStore((s) => s.connectionStatus);
 
   const [formState, setFormState] = useState(settings);
   const [isDirty,   setIsDirty]   = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearPassword, setClearPassword] = useState('');
+  const [clearError, setClearError] = useState('');
+  const [isClearingData, setIsClearingData] = useState(false);
 
   // ── Export / Import (Excel — human-readable) ─────────────────────────────────
   const [exportStatus,  setExportStatus]  = useState<'idle' | 'working' | 'done' | 'error'>('idle');
@@ -92,6 +101,7 @@ export function SettingsPage() {
     setSnapImportStatus(result.ok ? 'done' : 'error');
 
     if (result.ok) {
+      markLocalDataPresent();
       setSnapImportCounts(result.counts ?? null);
       // Hard reload so the store + all pages re-hydrate from the restored data.
       setTimeout(() => window.location.reload(), 1500);
@@ -236,6 +246,37 @@ export function SettingsPage() {
 
   const handleSave = () => { updateSettings(formState); setIsDirty(false); };
 
+  const closeClearDialog = () => {
+    if (isClearingData) return;
+    setClearDialogOpen(false);
+    setClearPassword('');
+    setClearError('');
+  };
+
+  const handleClearAllData = async () => {
+    if (clearPassword !== CLEAR_ALL_DATA_PASSWORD) {
+      setClearError('Incorrect password. No data has been deleted.');
+      return;
+    }
+
+    setIsClearingData(true);
+    setClearError('');
+    try {
+      // Saved backup files are deliberately retained outside the portal.
+      await clearLocalDatabase();
+      await Promise.all([clearDirectoryHandle(), clearBackupHistory()]);
+      resetStore();
+      // resetStore writes the fresh state to Zustand persistence, so remove it after resetting.
+      localStorage.removeItem('shreenathji-portal');
+      sessionStorage.clear();
+      window.location.replace('/login');
+    } catch (error) {
+      console.error('Unable to clear local portal data', error);
+      setClearError('Could not clear the data. Please close other portal tabs and try again.');
+      setIsClearingData(false);
+    }
+  };
+
   // ── Export ──────────────────────────────────────────────────────────────────
   const handleExport = async () => {
     setExportStatus('working');
@@ -265,6 +306,7 @@ export function SettingsPage() {
     setImportStatus(result.ok ? 'done' : 'error');
 
     if (result.ok) {
+      markLocalDataPresent();
       setImportCounts(result.counts ?? null);
       await loadLocalData();
       // Short delay then reload so the Zustand store and all pages re-initialise cleanly
@@ -736,6 +778,30 @@ export function SettingsPage() {
         </Card>
 
         {/* ── Company & Numbering settings ──────────────────────────────────── */}
+        <Card className="border-red-200 p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={18} className="text-danger" />
+                <h3 className="text-base font-semibold text-danger">Danger Zone</h3>
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                Permanently remove all local portal records, saved settings, login session, and backup folder setup from this browser.
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                Existing backup files on your computer are not deleted and can still be restored later.
+              </p>
+            </div>
+            <Button
+              variant="danger"
+              className="shrink-0"
+              onClick={() => { setClearPassword(''); setClearError(''); setClearDialogOpen(true); }}
+            >
+              <Trash2 size={16} /> Clear All Data
+            </Button>
+          </div>
+        </Card>
+
         {fieldGroups.map((group) => (
           <Card key={group.title} className="p-6">
             <CardHeader title={group.title} />
@@ -811,6 +877,42 @@ export function SettingsPage() {
           </Button>
         </div>
       </div>
+
+      <Modal
+        open={clearDialogOpen}
+        onClose={closeClearDialog}
+        title="Clear all local data"
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={closeClearDialog} disabled={isClearingData}>Cancel</Button>
+            <Button variant="danger" onClick={handleClearAllData} disabled={isClearingData || !clearPassword}>
+              {isClearingData ? <><RefreshCw size={15} className="animate-spin" /> Clearing…</> : <><Trash2 size={15} /> Delete All Data</>}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            This action cannot be undone in the portal. Export or verify a backup before continuing.
+          </div>
+          <p className="text-sm text-muted">
+            Enter the administrator password to permanently clear this browser’s local business data.
+          </p>
+          <Input
+            label="Administrator password"
+            type="password"
+            value={clearPassword}
+            autoComplete="current-password"
+            autoFocus
+            onChange={(event) => { setClearPassword(event.target.value); setClearError(''); }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && clearPassword && !isClearingData) void handleClearAllData();
+            }}
+            error={clearError}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

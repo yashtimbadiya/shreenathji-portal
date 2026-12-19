@@ -95,10 +95,19 @@ export class PortalLocalDb extends Dexie {
 
 export const portalDb = new PortalLocalDb();
 
+/** Prevents a deliberate reset from being mistaken for a first-run database. */
+export const LOCAL_DATA_CLEARED_KEY = 'snj-local-data-cleared';
+
 export async function clearLocalDatabase() {
   portalDb.close();
   await portalDb.delete();
   await portalDb.open();
+  localStorage.setItem(LOCAL_DATA_CLEARED_KEY, 'true');
+}
+
+/** A restored/imported dataset is no longer an intentionally empty database. */
+export function markLocalDataPresent() {
+  localStorage.removeItem(LOCAL_DATA_CLEARED_KEY);
 }
 
 void portalDb.open();
